@@ -314,10 +314,28 @@
   </style>
 
 <style id="ipa9-question-image-style">
-.question-source-images { width:100%; }
-.question-source-image { max-width:100%; }
+.question-source-images { width:100%; display:flex; flex-wrap:wrap; justify-content:center; gap:14px; }
+.question-source-image {
+  display:block; max-width:100%; width:auto; height:auto;
+  max-height:min(72vh, 720px) !important; object-fit:contain;
+  cursor:zoom-in; touch-action:manipulation;
+}
+.question-image-viewer {
+  position:fixed; inset:0; z-index:10020; display:flex; align-items:center; justify-content:center;
+  padding:16px; background:rgba(8,15,30,.94);
+}
+.question-image-viewer img {
+  display:block; max-width:96vw; max-height:92vh; width:auto; height:auto; object-fit:contain;
+  background:#fff; border-radius:8px;
+}
+.question-image-viewer button {
+  position:absolute; top:12px; right:12px; min-width:44px; min-height:44px;
+  border:0; border-radius:999px; background:#fff; color:#0f172a; font-size:26px; font-weight:800;
+}
 @media (max-width:600px) {
-  .question-source-image { max-height:240px !important; }
+  .question-source-image { max-height:min(68vh, 620px) !important; }
+  .question-image-viewer { padding:8px; }
+  .question-image-viewer img { max-width:98vw; max-height:90vh; }
 }
 </style>
 
@@ -5118,10 +5136,15 @@ const __INDEX_IMG_6 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAATQAAAC9CAI
         clearExamDraftLocal();
         const scoreEl=document.getElementById('studentResultScore'), detailEl=document.getElementById('studentResultDetail'), metaEl=document.getElementById('studentResultMeta');
         const finalScore=Number(serverResult.score);
+        const maxScore=Number(serverResult.max_score);
+        const scoreScale=String(serverResult.score_scale||'legacy-percent');
         if(scoreEl)scoreEl.textContent=Number.isFinite(finalScore)?String(finalScore):'--';
         if(detailEl){
           const correct=Number(serverResult.correct), total=Number(serverResult.total);
-          detailEl.textContent=total>0?('Jawaban benar: '+correct+' dari '+total+' soal pilihan ganda'):'Jawaban diterima; soal esai menunggu pemeriksaan guru.';
+          const weightedLabel=scoreScale==='weighted-points' && Number.isFinite(maxScore) && maxScore>0
+            ? ('Nilai: '+finalScore+' / '+maxScore+' poin. ')
+            : '';
+          detailEl.textContent=weightedLabel+(total>0?('Jawaban benar: '+correct+' dari '+total+' soal pilihan ganda'):'Jawaban diterima; soal esai menunggu pemeriksaan guru.');
         }
         if(metaEl){
           const mirror=String(serverResult.sheet_mirror_status||'pending');
@@ -5143,6 +5166,27 @@ const __INDEX_IMG_6 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAATQAAAC9CAI
        qData.imgs, sehingga gambar hanya muncul pada nomor yang
        memang memiliki gambar. Tidak menggunakan MutationObserver.
        ========================================================== */
+    function openQuestionImageViewer(src, alt) {
+      if (!src || document.querySelector('.question-image-viewer')) return;
+      const overlay=document.createElement('div');
+      overlay.className='question-image-viewer';
+      overlay.setAttribute('role','dialog');
+      overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label','Tampilan gambar soal');
+      const image=document.createElement('img');
+      image.src=src; image.alt=alt||'Gambar soal diperbesar';
+      const close=document.createElement('button');
+      close.type='button'; close.textContent='×'; close.setAttribute('aria-label','Tutup gambar');
+      const dismiss=()=>{document.removeEventListener('keydown',onKey);overlay.remove();};
+      const onKey=event=>{if(event.key==='Escape')dismiss();};
+      close.addEventListener('click',dismiss);
+      overlay.addEventListener('click',event=>{if(event.target===overlay)dismiss();});
+      document.addEventListener('keydown',onKey);
+      overlay.append(image,close);
+      document.body.appendChild(overlay);
+      close.focus();
+    }
+
     function renderQuestionImages(qData) {
       const questionContainer=document.getElementById('questionContainer');
       const questionTextEl=document.getElementById('questionText');
@@ -5158,7 +5202,11 @@ const __INDEX_IMG_6 = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAATQAAAC9CAI
         const img=document.createElement('img');
         img.src=src;img.alt=(item&&typeof item==='object'&&item.alt)?String(item.alt):'Gambar pendukung soal';
         img.className='question-source-image';img.decoding='async';img.loading='eager';img.referrerPolicy='no-referrer';
-        img.style.cssText='display:block;max-width:100%;width:auto;height:auto;max-height:360px;object-fit:contain;border-radius:10px;border:1px solid rgba(19,184,200,.22);box-shadow:0 8px 22px rgba(23,54,66,.10);background:#fff;padding:4px;';
+        img.style.cssText='display:block;max-width:100%;width:auto;height:auto;max-height:min(72vh,720px);object-fit:contain;border-radius:10px;border:1px solid rgba(19,184,200,.22);box-shadow:0 8px 22px rgba(23,54,66,.10);background:#fff;padding:4px;cursor:zoom-in;';
+        img.tabIndex=0;img.setAttribute('role','button');img.setAttribute('aria-label','Perbesar gambar soal: '+img.alt);
+        const openViewer=()=>openQuestionImageViewer(src,img.alt);
+        img.addEventListener('click',openViewer);
+        img.addEventListener('keydown',event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();openViewer();}});
         img.onerror=()=>{img.alt='Gambar pendukung soal tidak dapat dimuat';img.style.display='none';};
         wrap.appendChild(img);
       });
