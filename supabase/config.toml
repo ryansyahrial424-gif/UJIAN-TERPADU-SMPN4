@@ -1,0 +1,4 @@
+project_id = "tpyjkxbseblvemqyuapb"
+
+[functions.clever-api]
+verify_jwt = false
