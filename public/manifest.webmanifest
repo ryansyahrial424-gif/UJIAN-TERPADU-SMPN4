@@ -1,0 +1,28 @@
+{
+  "id": "/",
+  "name": "Ujian SMPN 4 Praya",
+  "short_name": "Ujian SMPN4",
+  "description": "Aplikasi ujian online siswa SMP Negeri 4 Praya.",
+  "lang": "id-ID",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#f0f7ff",
+  "theme_color": "#0284c7",
+  "categories": ["education"],
+  "icons": [
+    {
+      "src": "/icons/ujian-smpn4.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icons/ujian-smpn4.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ]
+}
