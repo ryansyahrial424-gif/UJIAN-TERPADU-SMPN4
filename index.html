@@ -2025,13 +2025,21 @@ body::after {
     async function syncLiveExamConfig() {
       if(liveConfigSyncInFlight||examFinished||!studentData?.supabaseExamSession||!currentSubject)return;
       liveConfigSyncInFlight=true;
+      const sessionId=String(studentData.supabaseExamSession||'');
+      const studentId=String(studentData.id||'');
+      const subjectAtStart=String(currentSubject||'');
+      const classAtStart=normalizeStudentClass(studentData.class);
       try {
         const flushed=await flushServerAutosave();
         if(!flushed&&serverAutosaveDirty)return;
+        // A mapel switch may occur while autosave is in flight; never apply an old poll
+        // to a different session or subject.
+        if(examFinished||String(studentData.supabaseExamSession||'')!==sessionId||String(currentSubject||'')!==subjectAtStart)return;
         const result=await callSupabaseExamApi('student-sync-exam-config',{
-          student_id:String(studentData.id||''),session_id:String(studentData.supabaseExamSession||'')});
+          student_id:studentId,session_id:sessionId});
+        if(examFinished||String(studentData.supabaseExamSession||'')!==sessionId||String(currentSubject||'')!==subjectAtStart)return;
         if(result.changed!==true||!Array.isArray(result.questions)||!result.questions.length)return;
-        const key=`${normalizeStudentClass(studentData.class)}|${currentSubject}`;
+        const key=`${classAtStart}|${subjectAtStart}`;
         const previous=getQuestions(),currentId=previous[currentIdx]?.serverQuestionId||'';
         const next=mapRuntimeQuestionsToClient(result.questions);
         if(!next.length)return;
