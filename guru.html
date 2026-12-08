@@ -2534,12 +2534,13 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
   async function exportToExcel() {
     const statusEl = document.getElementById('statusText');
     try {
-      // Pastikan data terbaru dimuat; ekspor tidak membaca DOM/tabel yang mungkin tersembunyi.
-      if (!Array.isArray(fetchedExamHistory) || fetchedExamHistory.length === 0) {
-        if (statusEl) statusEl.textContent = 'Status: Memuat seluruh hasil ujian dari server...';
-        await fetchLiveResults();
-      }
-      const records = Array.isArray(fetchedExamHistory) ? fetchedExamHistory : [];
+      // Ambil seluruh riwayat langsung dari API setiap kali ekspor; jangan bergantung pada isi DOM/tabel.
+      if (statusEl) statusEl.textContent = 'Status: Mengambil seluruh hasil ujian dari server...';
+      const resultData = await callSupabaseTeacherApi('get-results', {});
+      const records = Array.isArray(resultData.results) ? resultData.results : [];
+      fetchedExamHistory = records;
+      renderTable();
+      updateDashboardAnalytics();
       if (!records.length) {
         alert('Belum ada data hasil ujian yang dapat diekspor.');
         return;
