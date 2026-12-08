@@ -1635,7 +1635,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       "question-update",
       "question-disable",
       "get-token", "set-token", "get-schedule", "save-schedule-settings", "reset-schedule",
-      "get-student-roster", "get-active-exam-sessions", "get-results", "get-blacklist", "allow-student", "get-today-attendance",
+      "get-student-roster", "get-active-exam-sessions", "stop-class-exam-sessions", "get-results", "get-blacklist", "allow-student", "get-today-attendance",
       "get-question-settings", "save-question-settings", "upload-question-image",
       "getBankSoal", "getArchivedBankSoal", "saveBankSoal", "deleteBankSoal", "restoreBankSoal", "importBankSoalBatch", "syncAllBankSoalToSupabase",
     ]);
@@ -1765,11 +1765,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
 
       if (action === "get-active-exam-sessions") {
-        const { data, error } = await supabase.from("smpn4_exam_runtime_sessions").select("session_id,student_id,student_name,class_name,subject_name,started_at,expires_at,status,violations,created_at").eq("status", "active").order("started_at", { ascending: false }).limit(500);
+        const now = new Date().toISOString();
+        const { data, error } = await supabase.from("smpn4_exam_runtime_sessions")
+          .select("session_id,student_id,student_name,class_name,subject_name,started_at,expires_at,status,violations,created_at")
+          .eq("status", "active").gt("expires_at", now)
+          .order("started_at", { ascending: false }).limit(500);
         if (error) throw error;
         const sessions = (data ?? []).map((x) => ({ session: x.session_id, session_id: x.session_id, studentId: x.student_id, student_id: x.student_id, name: x.student_name, student_name: x.student_name, class: x.class_name, class_name: x.class_name, subject: x.subject_name, subject_name: x.subject_name, startTime: x.started_at, started_at: x.started_at, expiresAt: x.expires_at, status: x.status, violations: x.violations }));
         const { count } = await supabase.from("smpn4_student_roster").select("student_id", { count: "exact", head: true }).eq("is_active", true);
         return respond({ ok: true, success: true, sessions, rosterCount: count ?? 0, databaseChanged: false });
+      }
+
+      if (action === "stop-class-exam-sessions") {
+        const className = cleanText(body.class_name, 40);
+        const subjectName = cleanText(body.subject_name, 120);
+        const reason = cleanText(body.reason, 500) || "Dihentikan manual oleh guru";
+        if (!className || !subjectName) {
+          return respond({ ok: false, success: false, message: "Kelas dan mata pelajaran wajib dipilih.", databaseChanged: false }, 400);
+        }
+        const { data, error } = await supabase.rpc("smpn4_stop_class_exam_sessions", {
+          p_class_name: className,
+          p_subject_name: subjectName,
+          p_teacher_session_hash: sessionHash,
+          p_reason: reason,
+        });
+        if (error) throw error;
+        const result = data && typeof data === "object" ? data as Record<string, unknown> : {};
+        return respond({ ok: true, success: true, ...result, databaseChanged: Number(result.stopped_count ?? 0) > 0 });
       }
       if (action === "get-results") {
         const data: any[] = [];

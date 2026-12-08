@@ -767,6 +767,23 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
         <div id="statusText" class="status-text" style="margin-top:12px;">Status: Siap memuat data...</div>
       </div>
 
+      <div class="card" id="runtime-stop-card" style="margin:14px 0;padding:18px;border:1px solid #fecaca;background:linear-gradient(135deg,#fff 0%,#fff7f7 100%);">
+        <h2 style="margin:0 0 6px;color:#991b1b;"><i class="fa-solid fa-circle-stop"></i> Hentikan Runtime Berdasarkan Kelas</h2>
+        <p style="margin:0 0 14px;color:#64748b;font-size:.82rem;">Pilih kelas dan sesi mata pelajaran yang sedang berlangsung. Hanya sesi aktif pada pilihan tersebut yang dihentikan; jawaban autosave dan hasil yang sudah masuk tetap disimpan.</p>
+        <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
+          <div class="form-group" style="flex:1;min-width:130px;margin:0;">
+            <label for="runtimeStopClass">Kelas</label>
+            <select id="runtimeStopClass" class="form-control" onchange="renderRuntimeStopControls()"><option value="">Memuat kelas aktif...</option></select>
+          </div>
+          <div class="form-group" style="flex:1;min-width:180px;margin:0;">
+            <label for="runtimeStopSubject">Sesi / Mata Pelajaran</label>
+            <select id="runtimeStopSubject" class="form-control" onchange="renderRuntimeStopControls()"><option value="">Pilih kelas dahulu</option></select>
+          </div>
+          <button type="button" class="btn btn-logout" id="runtimeStopButton" onclick="stopSelectedRuntime()" disabled><i class="fa-solid fa-stop"></i> Hentikan Sesi Terpilih</button>
+        </div>
+        <div id="runtimeStopSummary" class="status-text" style="margin-top:10px;">Memuat daftar sesi ujian yang sedang berlangsung...</div>
+      </div>
+
       <section class="dashboard-overview" aria-label="Ringkasan Dashboard">
         <div class="overview-heading">
           <div><span class="eyebrow">TEACHER CONTROL CENTER</span><h1>Panel Kontrol Ujian</h1><p>Monitoring peserta, status ujian, nilai sementara, dan keamanan dalam satu tampilan.</p></div>
@@ -2131,9 +2148,100 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     if (!teacherSession) return Promise.resolve();
     return callSupabaseTeacherApi('get-active-exam-sessions', {}).then(data => {
       activeExamSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      renderRuntimeStopControls();
       const stamp = document.getElementById('activeSessionLastSync'); if (stamp) stamp.textContent = 'Sesi aktif: ' + new Date().toLocaleTimeString('id-ID');
       if (Number.isFinite(Number(data.rosterCount))) dashboardRosterCount = Number(data.rosterCount); updateDashboardAnalytics();
     }).catch(err => console.warn('Gagal mengambil sesi aktif dari Supabase:', err));
+  }
+
+  function renderRuntimeStopControls() {
+    const classEl = document.getElementById('runtimeStopClass');
+    const subjectEl = document.getElementById('runtimeStopSubject');
+    const buttonEl = document.getElementById('runtimeStopButton');
+    const summaryEl = document.getElementById('runtimeStopSummary');
+    if (!classEl || !subjectEl || !buttonEl || !summaryEl) return;
+
+    const groups = new Map();
+    activeExamSessions.forEach(session => {
+      const cls = String(session.className || session.class_name || '').trim();
+      const subject = String(session.subjectName || session.subject_name || session.subject || '').trim();
+      if (!cls || !subject) return;
+      const key = cls + '|' + subject;
+      if (!groups.has(key)) groups.set(key, { className: cls, subjectName: subject, count: 0 });
+      groups.get(key).count++;
+    });
+    const availableClasses = [...new Set([...groups.values()].map(item => item.className))].sort((a,b) => a.localeCompare(b,'id'));
+    const previousClass = classEl.value;
+    classEl.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = availableClasses.length ? 'Pilih kelas' : 'Tidak ada kelas aktif';
+    classEl.appendChild(placeholder);
+    availableClasses.forEach(cls => {
+      const option = document.createElement('option');
+      option.value = cls;
+      option.textContent = cls;
+      classEl.appendChild(option);
+    });
+    classEl.value = availableClasses.includes(previousClass) ? previousClass : (availableClasses[0] || '');
+
+    const previousSubject = subjectEl.value;
+    const cls = classEl.value;
+    const subjectGroups = [...groups.values()].filter(item => item.className === cls).sort((a,b) => a.subjectName.localeCompare(b.subjectName,'id'));
+    subjectEl.replaceChildren();
+    const subjectPlaceholder = document.createElement('option');
+    subjectPlaceholder.value = '';
+    subjectPlaceholder.textContent = subjectGroups.length ? 'Pilih sesi mata pelajaran' : 'Tidak ada sesi aktif';
+    subjectEl.appendChild(subjectPlaceholder);
+    subjectGroups.forEach(item => {
+      const option = document.createElement('option');
+      option.value = item.subjectName;
+      option.textContent = item.subjectName + ' (' + item.count + ' siswa aktif)';
+      subjectEl.appendChild(option);
+    });
+    subjectEl.value = subjectGroups.some(item => item.subjectName === previousSubject) ? previousSubject : (subjectGroups[0]?.subjectName || '');
+
+    const selected = subjectGroups.find(item => item.subjectName === subjectEl.value);
+    buttonEl.disabled = !selected || selected.count < 1;
+    summaryEl.textContent = selected
+      ? 'Pilihan saat ini: kelas ' + selected.className + ', mapel ' + selected.subjectName + ', ' + selected.count + ' sesi siswa aktif. Sesi lain tidak akan terpengaruh.'
+      : 'Tidak ada sesi ujian yang sedang berlangsung untuk kelas ini.';
+  }
+
+  async function stopSelectedRuntime() {
+    const className = document.getElementById('runtimeStopClass')?.value || '';
+    const subjectName = document.getElementById('runtimeStopSubject')?.value || '';
+    const matching = activeExamSessions.filter(session =>
+      String(session.className || session.class_name || '').trim() === className &&
+      String(session.subjectName || session.subject_name || session.subject || '').trim() === subjectName
+    );
+    if (!className || !subjectName || !matching.length) {
+      alert('Pilih kelas dan sesi mata pelajaran yang masih aktif.');
+      return;
+    }
+    const confirmed = confirm(
+      'HENTIKAN RUNTIME UJIAN?\n\nKelas: ' + className +
+      '\nMata pelajaran: ' + subjectName +
+      '\nSesi siswa aktif: ' + matching.length +
+      '\n\nJawaban autosave dan hasil yang sudah masuk tidak dihapus. Sesi yang dipilih tidak dapat dilanjutkan siswa.'
+    );
+    if (!confirmed) return;
+
+    const button = document.getElementById('runtimeStopButton');
+    if (button) { button.disabled = true; button.textContent = 'Memproses penghentian...'; }
+    try {
+      const result = await callSupabaseTeacherApi('stop-class-exam-sessions', {
+        class_name: className,
+        subject_name: subjectName,
+        reason: 'Dihentikan manual melalui dashboard guru'
+      });
+      alert(result.message || ('Runtime dihentikan untuk ' + Number(result.stopped_count || 0) + ' sesi.'));
+      await fetchActiveExamSessions();
+    } catch (error) {
+      alert('Gagal menghentikan runtime: ' + (error.message || error));
+    } finally {
+      renderRuntimeStopControls();
+    }
   }
   function fetchLiveResults() {
     if (!teacherSession) return Promise.resolve();
