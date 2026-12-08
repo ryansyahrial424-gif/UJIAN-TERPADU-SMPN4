@@ -1460,6 +1460,7 @@ body::after {
     function stopExamForBlock(reason) {
       // Blokir bukan pengiriman hasil: hentikan tampilan ujian tanpa memanggil finishExam().
       examFinished = true;
+      stopLiveConfigSync();
       examSecurityArmed = false;
       violationSyncPending = false;
       stopAutoTranslateProtection();
@@ -1979,20 +1980,7 @@ body::after {
       // bukan sesi login atau mata pelajaran sebelumnya.
       studentData.violations = Number(runtime.violations || 0);
       const clsForQuestions = normalizeStudentClass(studentData.class);
-      managedBankSoalCache[`${clsForQuestions}|${subj}`] = runtime.questions.map((q) => {
-        const legacyImageIndexes = LEGACY_QUESTION_IMAGE_MAP[String(q.question_text || '')] || [];
-        const legacyImages = legacyImageIndexes.map(index => LEGACY_QUESTION_IMAGE_ASSETS[index]).filter(Boolean);
-        const serverImages = Array.isArray(q.image_urls) ? q.image_urls.filter(Boolean) : [];
-        return {
-          serverQuestionId: String(q.question_id || ''),
-          type: q.question_type === 'essay' ? 'essay' : 'pg',
-          q: String(q.question_text || ''),
-          opt: Array.isArray(q.options) ? q.options : [],
-          ans: -1,
-          imgs: serverImages.length ? serverImages : legacyImages,
-          points: Number(q.points || 1)
-        };
-      });
+      managedBankSoalCache[`${clsForQuestions}|${subj}`] = mapRuntimeQuestionsToClient(runtime.questions);
 
       submissionId = (crypto && crypto.randomUUID) ? crypto.randomUUID() : ('SUB-' + Date.now() + '-' + Math.random().toString(36).slice(2));
 
@@ -2022,6 +2010,58 @@ body::after {
     }
 
     const managedBankSoalCache = {};
+    let liveConfigSyncTimer = null;
+    let liveConfigSyncInFlight = false;
+    function mapRuntimeQuestionsToClient(questions) {
+      return (Array.isArray(questions)?questions:[]).map(q=>{
+        const legacyIndexes=LEGACY_QUESTION_IMAGE_MAP[String(q.question_text||'')]||[];
+        const legacyImages=legacyIndexes.map(index=>LEGACY_QUESTION_IMAGE_ASSETS[index]).filter(Boolean);
+        const serverImages=Array.isArray(q.image_urls)?q.image_urls.filter(Boolean):[];
+        return {serverQuestionId:String(q.question_id||''),type:q.question_type==='essay'?'essay':'pg',
+          q:String(q.question_text||''),opt:Array.isArray(q.options)?q.options:[],ans:-1,
+          imgs:serverImages.length?serverImages:legacyImages,points:Number(q.points||1)};
+      });
+    }
+    async function syncLiveExamConfig() {
+      if(liveConfigSyncInFlight||examFinished||!studentData?.supabaseExamSession||!currentSubject)return;
+      liveConfigSyncInFlight=true;
+      const sessionId=String(studentData.supabaseExamSession||'');
+      const studentId=String(studentData.id||'');
+      const subjectAtStart=String(currentSubject||'');
+      const classAtStart=normalizeStudentClass(studentData.class);
+      try {
+        const flushed=await flushServerAutosave();
+        if(!flushed&&serverAutosaveDirty)return;
+        // A mapel switch may occur while autosave is in flight; never apply an old poll
+        // to a different session or subject.
+        if(examFinished||String(studentData.supabaseExamSession||'')!==sessionId||String(currentSubject||'')!==subjectAtStart)return;
+        const result=await callSupabaseExamApi('student-sync-exam-config',{
+          student_id:studentId,session_id:sessionId});
+        if(examFinished||String(studentData.supabaseExamSession||'')!==sessionId||String(currentSubject||'')!==subjectAtStart)return;
+        if(result.changed!==true||!Array.isArray(result.questions)||!result.questions.length)return;
+        const key=`${classAtStart}|${subjectAtStart}`;
+        const previous=getQuestions(),currentId=previous[currentIdx]?.serverQuestionId||'';
+        const next=mapRuntimeQuestionsToClient(result.questions);
+        if(!next.length)return;
+        managedBankSoalCache[key]=next;
+        userAnswersPG=Array.isArray(result.answers_pg)?result.answers_pg:[];
+        userAnswersEssay=Array.isArray(result.answers_essay)?result.answers_essay:[];
+        serverAutosaveRevision=Number(result.revision||0);serverAutosaveDirty=false;
+        const mappedIndex=next.findIndex(q=>q.serverQuestionId===currentId);
+        currentIdx=mappedIndex>=0?mappedIndex:0;
+        saveExamDraftLocal();showQuestion();
+        setServerAutosaveStatus('Aturan ujian diperbarui. Jawaban tersimpan tetap dipertahankan.','#15803d');
+      } catch(err) { console.warn('Sinkronisasi aturan ujian live belum berhasil:',err); }
+      finally { liveConfigSyncInFlight=false; }
+    }
+    function stopLiveConfigSync() {
+      if(liveConfigSyncTimer)clearInterval(liveConfigSyncTimer);
+      liveConfigSyncTimer=null;liveConfigSyncInFlight=false;
+    }
+    function startLiveConfigSync() {
+      stopLiveConfigSync();
+      liveConfigSyncTimer=setInterval(()=>{void syncLiveExamConfig();},15000);
+    }
     function getQuestions() {
       const managed = managedBankSoalCache[`${studentData?.class}|${currentSubject}`];
       return Array.isArray(managed) ? managed : [];
@@ -2227,6 +2267,7 @@ body::after {
     }
 
     async function startQuiz() {
+      stopLiveConfigSync();
       currentIdx = 0;
       localDraftSavedAt = 0;
       serverAutosaveRevision = 0;
@@ -2250,6 +2291,7 @@ body::after {
       } else {
         hideQuizTimer();
       }
+      startLiveConfigSync();
       return true;
     }
 
