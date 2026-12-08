@@ -872,6 +872,12 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Makassar" }));
       const dateKey = String(local.getFullYear()) + "-" + String(local.getMonth() + 1).padStart(2, "0") + "-" + String(local.getDate()).padStart(2, "0");
 
+      // Read the setting timestamp before the atomic start snapshot. If a teacher saves
+      // settings during startup, the session will carry an older stamp and reconcile on poll.
+      const { data: settingStamp, error: settingStampError } = await supabase.from("smpn4_question_settings")
+        .select("updated_at").eq("class_name",bankClassForClass(className)).eq("subject_name",subjectName.toLowerCase()).maybeSingle();
+      if (settingStampError) throw settingStampError;
+
       // Satu RPC hanya menggabungkan pembacaan awal; semua aturan izin tetap ditegakkan di Edge Function.
       const snapshotStarted = performance.now();
       const { data: startSnapshot, error: startSnapshotError } = await supabase.rpc("smpn4_student_start_snapshot", {
@@ -986,9 +992,6 @@ Deno.serve(async (req: Request): Promise<Response> => {
         }));
         const startedAt = now.toISOString();
         const expiresAt = new Date(now.getTime() + 90 * 60 * 1000).toISOString();
-        const { data: settingStamp, error: settingStampError } = await supabase.from("smpn4_question_settings")
-          .select("updated_at").eq("class_name",bankClassForClass(className)).eq("subject_name",subjectName.toLowerCase()).maybeSingle();
-        if(settingStampError) throw settingStampError;
         const { data: created, error: createError } = await supabase.from("smpn4_exam_runtime_sessions").insert({
           config_version: 1,
           question_settings_updated_at: settingStamp?.updated_at ?? null,
