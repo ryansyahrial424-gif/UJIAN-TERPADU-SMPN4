@@ -2166,7 +2166,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
       const cls = String(session.className || session.class_name || '').trim();
       const subject = String(session.subjectName || session.subject_name || session.subject || '').trim();
       if (!cls || !subject) return;
-      const key = cls + '\\u0000' + subject;
+      const key = cls + '|' + subject;
       if (!groups.has(key)) groups.set(key, { className: cls, subjectName: subject, count: 0 });
       groups.get(key).count++;
     });
@@ -2220,10 +2220,10 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
       return;
     }
     const confirmed = confirm(
-      'HENTIKAN RUNTIME UJIAN?\\n\\nKelas: ' + className +
-      '\\nMata pelajaran: ' + subjectName +
-      '\\nSesi siswa aktif: ' + matching.length +
-      '\\n\\nJawaban autosave dan hasil yang sudah masuk tidak dihapus. Sesi yang dipilih tidak dapat dilanjutkan siswa.'
+      'HENTIKAN RUNTIME UJIAN?\n\nKelas: ' + className +
+      '\nMata pelajaran: ' + subjectName +
+      '\nSesi siswa aktif: ' + matching.length +
+      '\n\nJawaban autosave dan hasil yang sudah masuk tidak dihapus. Sesi yang dipilih tidak dapat dilanjutkan siswa.'
     );
     if (!confirmed) return;
 
