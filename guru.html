@@ -2148,6 +2148,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     if (!teacherSession) return Promise.resolve();
     return callSupabaseTeacherApi('get-active-exam-sessions', {}).then(data => {
       activeExamSessions = Array.isArray(data.sessions) ? data.sessions : [];
+      renderRuntimeStopControls();
       const stamp = document.getElementById('activeSessionLastSync'); if (stamp) stamp.textContent = 'Sesi aktif: ' + new Date().toLocaleTimeString('id-ID');
       if (Number.isFinite(Number(data.rosterCount))) dashboardRosterCount = Number(data.rosterCount); updateDashboardAnalytics();
     }).catch(err => console.warn('Gagal mengambil sesi aktif dari Supabase:', err));
