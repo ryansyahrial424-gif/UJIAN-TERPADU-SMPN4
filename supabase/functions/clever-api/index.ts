@@ -638,6 +638,18 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Makassar" }));
       const dateKey = `${local.getFullYear()}-${String(local.getMonth()+1).padStart(2,"0")}-${String(local.getDate()).padStart(2,"0")}`;
       const slots = Array.isArray(schedule[dateKey]) ? schedule[dateKey] as Record<string, unknown>[] : [];
+      const { data: stopControl, error: stopControlError } = await supabase
+        .from("smpn4_exam_runtime_stop_controls")
+        .select("stopped_at")
+        .eq("class_name", className)
+        .eq("subject_name", subjectName)
+        .eq("exam_date", dateKey)
+        .maybeSingle();
+      if (stopControlError) throw stopControlError;
+      if (stopControl) return respond({
+        success: false, allowed: false, reason: "RUNTIME_STOPPED",
+        message: `Ujian kelas ${className} mapel ${subjectName} hari ini telah dihentikan oleh guru. Hubungi guru pengawas.`
+      }, 403);
       const minutesNow = local.getHours()*60+local.getMinutes();
       const grace = Math.max(0, Math.min(120, Number(settings.login_grace_minutes ?? 20)));
       const slot = slots.find((item) => {
@@ -871,6 +883,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
       const now = new Date();
       const local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Makassar" }));
       const dateKey = String(local.getFullYear()) + "-" + String(local.getMonth() + 1).padStart(2, "0") + "-" + String(local.getDate()).padStart(2, "0");
+      const { data: stopControl, error: stopControlError } = await supabase
+        .from("smpn4_exam_runtime_stop_controls")
+        .select("stopped_at")
+        .eq("class_name", className)
+        .eq("subject_name", subjectName)
+        .eq("exam_date", dateKey)
+        .maybeSingle();
+      if (stopControlError) throw stopControlError;
+      if (stopControl) return respond({
+        ok: false, success: false, reason: "RUNTIME_STOPPED",
+        message: `Ujian kelas ${className} mapel ${subjectName} hari ini telah dihentikan oleh guru. Login ulang ditutup.`,
+        databaseChanged: false
+      }, 403);
 
       // Read the setting timestamp before the atomic start snapshot. If a teacher saves
       // settings during startup, the session will carry an older stamp and reconcile on poll.
@@ -1783,9 +1808,13 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!className || !subjectName) {
           return respond({ ok: false, success: false, message: "Kelas dan mata pelajaran wajib dipilih.", databaseChanged: false }, 400);
         }
+        const now = new Date();
+        const local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Makassar" }));
+        const examDate = String(local.getFullYear()) + "-" + String(local.getMonth() + 1).padStart(2, "0") + "-" + String(local.getDate()).padStart(2, "0");
         const { data, error } = await supabase.rpc("smpn4_stop_class_exam_sessions", {
           p_class_name: className,
           p_subject_name: subjectName,
+          p_exam_date: examDate,
           p_teacher_session_hash: sessionHash,
           p_reason: reason,
         });
