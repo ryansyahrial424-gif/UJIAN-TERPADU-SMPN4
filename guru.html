@@ -757,6 +757,16 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
     <main class="dashboard-main-area">
     <div id="submenu-panel" class="dashboard-submenu">
+      <div class="card quick-control-card">
+        <h2><i class="fa-solid fa-sliders"></i> Kontrol Cepat</h2>
+        <div class="flex-row" style="gap:10px;flex-wrap:wrap;">
+          <button class="btn btn-info" onclick="refreshMonitoringOnly(true); fetchTodayAttendance();"><i class="fa-solid fa-rotate"></i> Muat Ulang Data</button>
+          <button class="btn btn-success" onclick="exportToExcel()"><i class="fa-solid fa-file-excel"></i> Unduh Rekap Excel</button>
+          <button class="btn btn-logout" onclick="teacherLogout()"><i class="fa-solid fa-right-from-bracket"></i> Keluar</button>
+        </div>
+        <div id="statusText" class="status-text" style="margin-top:12px;">Status: Siap memuat data...</div>
+      </div>
+
       <section class="dashboard-overview" aria-label="Ringkasan Dashboard">
         <div class="overview-heading">
           <div><span class="eyebrow">TEACHER CONTROL CENTER</span><h1>Panel Kontrol Ujian</h1><p>Monitoring peserta, status ujian, nilai sementara, dan keamanan dalam satu tampilan.</p></div>
@@ -792,15 +802,6 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
     <!-- PANEL KONTROL GURU -->
 
-      <div class="card quick-control-card">
-        <h2><i class="fa-solid fa-sliders"></i> Kontrol Cepat</h2>
-        <div class="flex-row" style="gap:10px;flex-wrap:wrap;">
-          <button class="btn btn-info" onclick="refreshMonitoringOnly(true); fetchTodayAttendance();"><i class="fa-solid fa-rotate"></i> Muat Ulang Data</button>
-          <button class="btn btn-success" onclick="exportToExcel()"><i class="fa-solid fa-file-excel"></i> Unduh Rekap Excel</button>
-          <button class="btn btn-logout" onclick="teacherLogout()"><i class="fa-solid fa-right-from-bracket"></i> Keluar</button>
-        </div>
-        <div id="statusText" class="status-text" style="margin-top:12px;">Status: Siap memuat data...</div>
-      </div>
     </div>
 
     <div id="submenu-token" class="dashboard-submenu">
@@ -2530,17 +2531,63 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     setTimeout(() => refreshMonitoringOnly(false), 1500);
   });
 
-  function exportToExcel() {
-    const tableHTML = document.getElementById('exportTable').outerHTML.replace(/ /g, '%20');
-    const filename = `Rekap_Nilai_Ujian_${new Date().toISOString().slice(0,10)}.xls`;
-    
-    const downloadLink = document.createElement('a');
-    downloadLink.href = 'data:application/vnd.ms-excel,' + tableHTML;
-    downloadLink.download = filename;
-    
-    document.body.appendChild(downloadLink);
-    downloadLink.click();
-    document.body.removeChild(downloadLink);
+  async function exportToExcel() {
+    const statusEl = document.getElementById('statusText');
+    try {
+      // Pastikan data terbaru dimuat; ekspor tidak membaca DOM/tabel yang mungkin tersembunyi.
+      if (!Array.isArray(fetchedExamHistory) || fetchedExamHistory.length === 0) {
+        if (statusEl) statusEl.textContent = 'Status: Memuat seluruh hasil ujian dari server...';
+        await fetchLiveResults();
+      }
+      const records = Array.isArray(fetchedExamHistory) ? fetchedExamHistory : [];
+      if (!records.length) {
+        alert('Belum ada data hasil ujian yang dapat diekspor.');
+        return;
+      }
+      if (!window.XLSX || !XLSX.utils || !XLSX.writeFile) {
+        throw new Error('Pustaka Excel belum termuat. Periksa koneksi internet lalu muat ulang halaman.');
+      }
+
+      const rows = records.map((item, index) => {
+        const essay = getEssayAnswerLines(item).join('\n');
+        const violations = item.violations ?? item.violation_count ?? item.violationCount ?? 0;
+        const className = normalizeDashboardClass(getDashboardClass(item)) || '-';
+        const studentName = (resolveDashboardStudent(item) || {}).name || item.name || item.student_name || '-';
+        const subject = item.subject || item.subject_name || item.mapel || '-';
+        const sentAt = item.time || item.received_at || item.receivedAt || item.waktu_kirim || '';
+        const submissionId = item.submissionId || item.submission_id || item.submissionID || '';
+        const verified = item.serverVerified === true || item.server_verified === true || Boolean(submissionId);
+        const serverStatus = verified ? 'TERVERIFIKASI' : String(item.serverStatus || item.server_status || item.status || 'LEGACY').toUpperCase();
+        const rawStartTime = item.startTime ?? item.start_time ?? item.started_at ?? item.startedAt ?? item.sessionCreatedAt ?? item.session_created_at;
+        const startTime = toDashboardDateTime(rawStartTime);
+        const rawScore = item.score !== undefined && item.score !== null ? item.score : 0;
+        const maxScore = Number(item.max_score ?? item.maxScore ?? item.totalPgPoints ?? 0);
+        const scoreScale = String(item.score_scale ?? item.scoreScale ?? 'legacy-percent');
+        const score = scoreScale === 'weighted-points' && maxScore > 0
+          ? `${rawScore} / ${maxScore} poin`
+          : `${rawScore}${scoreScale === 'legacy-percent' ? ' (skala lama)' : ''}`;
+        return [index + 1, sentAt, studentName, className, subject, score, violations, essay || 'Tidak ada jawaban esai tersimpan atau dikirim.', serverStatus, submissionId, startTime];
+      });
+
+      const worksheet = XLSX.utils.aoa_to_sheet([
+        ['No', 'Waktu Kirim', 'Nama Siswa', 'Kelas', 'Mapel', 'Nilai PG', 'Pelanggaran Tab', 'Jawaban Essay', 'Status Server', 'Submission ID', 'Waktu Mulai'],
+        ...rows
+      ]);
+      worksheet['!cols'] = [
+        { wch: 6 }, { wch: 22 }, { wch: 30 }, { wch: 10 }, { wch: 22 },
+        { wch: 16 }, { wch: 16 }, { wch: 55 }, { wch: 18 }, { wch: 38 }, { wch: 22 }
+      ];
+      const workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, worksheet, 'Rekap Hasil Ujian');
+      const date = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Makassar' });
+      XLSX.writeFile(workbook, `Rekap_Nilai_Ujian_Semua_Peserta_${date}.xlsx`);
+      if (statusEl) statusEl.textContent = `Status: Berhasil menyiapkan Excel berisi ${records.length} data hasil ujian dari seluruh kelas.`;
+      alert(`Export Excel berhasil. ${records.length} data hasil ujian dari seluruh kelas telah dimasukkan.`);
+    } catch (error) {
+      console.error('Export Excel gagal:', error);
+      if (statusEl) statusEl.textContent = 'Status: Export Excel gagal: ' + (error.message || error);
+      alert('Export Excel gagal: ' + (error.message || error));
+    }
   }
   document.addEventListener('DOMContentLoaded',()=>{ setTimeout(()=>{ updateDashboardAnalytics(); renderTodaySchedulePreview(); },250); });
 
