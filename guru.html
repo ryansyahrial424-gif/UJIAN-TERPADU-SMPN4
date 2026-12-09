@@ -879,6 +879,14 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
         <div class="form-group" style="flex:0 1 220px;"><label>Batas keterlambatan login setelah mulai (menit)</label><input type="number" id="loginGraceMinutes" class="form-control" min="0" max="120" step="1" value="20"><small style="color:#64748b;display:block;margin-top:4px;">Login baru belum dibuka sebelum jam mulai. Setelah jam mulai, siswa dapat login selama batas menit ini. Sesi yang sudah dimulai tetap dapat dilanjutkan sampai 90 menit.</small></div>
         <button class="btn btn-primary" onclick="addScheduleRow()"><i class="fa-solid fa-plus"></i> Tambah Jadwal</button>
       </div>
+      <div class="form-group" style="max-width:320px;margin:14px 0 8px;">
+        <label for="scheduleViewFilter">Tampilan daftar jadwal</label>
+        <select id="scheduleViewFilter" class="form-control" onchange="scheduleViewFilter=this.value;renderScheduleRows()">
+          <option value="upcoming" selected>Hari ini dan mendatang</option>
+          <option value="history">Riwayat jadwal sebelumnya</option>
+        </select>
+        <small style="color:#64748b;">Jadwal sebelumnya tetap tersimpan dan dapat dilihat melalui Riwayat.</small>
+      </div>
       <div class="schedule-table-wrap">
         <table class="schedule-table">
           <thead><tr><th>Tanggal</th><th>Mulai</th><th>Selesai</th><th>Mata Pelajaran</th><th>Aksi</th></tr></thead>
@@ -913,8 +921,15 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     <div class="card">
       <h2><i class="fa-solid fa-clipboard-list"></i> Daftar Nilai & Hasil Ujian Siswa</h2>
       <div style="font-size:.82rem;color:#64748b;margin:-6px 0 12px;"></div>
-      <div class="flex-row" style="margin-bottom: 15px;">
-        <div style="flex:1;">
+      <div class="flex-row" style="margin-bottom: 15px;align-items:end;">
+        <div style="flex:1;min-width:180px;">
+          <label style="font-size:0.85rem; font-weight:600;">Tanggal hasil:</label>
+          <select id="filterExamDay" class="form-control" onchange="renderTable()">
+            <option value="today" selected>Ujian hari ini</option>
+            <option value="all">Semua riwayat</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:180px;">
           <label style="font-size:0.85rem; font-weight:600;">Filter Kelas:</label>
           <select id="filterClass" class="form-control" onchange="renderTable()">
             <option value="ALL">Semua Kelas</option>
@@ -1990,6 +2005,28 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     ['prakarya','Prakarya'],['pjok','PJOK'],['mulok','Muatan Lokal'],['susulan','Susulan / Cadangan']
   ];
   let scheduleRows = [];
+  let scheduleViewFilter = 'upcoming';
+
+  function makassarDateKey(value = new Date()) {
+    const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Makassar', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(value);
+    const part = type => parts.find(x => x.type === type)?.value || '';
+    return part('year') + '-' + part('month') + '-' + part('day');
+  }
+
+  function examRecordDateKey(item) {
+    if (!item || typeof item !== 'object') return '';
+    const raw = item.exam_date ?? item.examDate ?? item.date ?? item.startTime ?? item.start_time ?? item.started_at ?? item.startedAt ?? item.sessionCreatedAt ?? item.session_created_at ?? item.time ?? item.received_at ?? item.receivedAt ?? item.waktu_kirim;
+    if (raw === null || raw === undefined || raw === '') return '';
+    const value = String(raw).trim();
+    if (/^\\d{4}-\\d{2}-\\d{2}$/.test(value)) return value;
+    const parsed = /^\\d{10,13}$/.test(value) ? new Date(Number(value) * (value.length === 10 ? 1000 : 1)) : new Date(value);
+    return Number.isNaN(parsed.getTime()) ? '' : makassarDateKey(parsed);
+  }
+
+  function getTodayExamResults() {
+    const today = makassarDateKey();
+    return (Array.isArray(fetchedExamHistory) ? fetchedExamHistory : []).filter(item => examRecordDateKey(item) === today);
+  }
 
   initScheduleSubjectOptions();
   if (document.readyState === 'loading') {
@@ -2335,7 +2372,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     if(statusCtx){if(rtStatusChart)rtStatusChart.destroy();rtStatusChart=new Chart(statusCtx,{type:'doughnut',data:{labels:['Selesai','Sedang Ujian','Terdeteksi keluar tab','Belum Mulai'],datasets:[{data:[done,active,tabOut,waiting],borderWidth:3}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10}}}}}});}
   }
   function updateDashboardAnalytics(){
-    const data=Array.isArray(fetchedExamHistory)?fetchedExamHistory:[];
+    const data=getTodayExamResults();
     const totalStudents=Math.max(0, Number(dashboardRosterCount)||177);
     const keyOf=x=>String(x.studentId||x.id||x.nis||((x.name||'')+'|'+(getDashboardClass(x)||''))).trim();
     const latest=new Map(); data.forEach(x=>{const k=keyOf(x);if(k)latest.set(k,x);});
@@ -2371,7 +2408,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     const violations=data.reduce((n,x)=>n+(Number(x.violations)||0),0);
     const avg=scoreLatest.length?(scoreLatest.reduce((a,b)=>a+b,0)/scoreLatest.length).toFixed(1):'-';
     const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
-    set('kpiResults',data.length);set('kpiClasses',classes.length);set('kpiSchedule',document.querySelectorAll('#scheduleTableBody tr').length||0);set('kpiViolations',violations);set('securityViolationCount',violations);
+    set('kpiResults',data.length);set('kpiClasses',classes.length);set('kpiSchedule',scheduleRows.filter(row=>row.date===makassarDateKey()).length);set('kpiViolations',violations);set('securityViolationCount',violations);
     set('rtTotalStudents',totalStudents);set('rtDoneStudents',done);set('rtActiveStudents',active);set('rtWaitingStudents',waiting);
     set('liveTotal',totalStudents);set('liveVerified',done);set('liveSubmitted',students.filter(x=>x.submissionId).length);set('liveWarnings',violations);set('liveAvg',avg);
     const pct=totalStudents?Math.min(100,Math.round((done/totalStudents)*100)):0;set('livePercent',pct+'%');const bar=document.getElementById('liveProgressBar');if(bar)bar.style.width=pct+'%';
@@ -2460,7 +2497,8 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
   function renderTable() {
     const tbody = document.getElementById('resultTableBody');
     const filterClass = document.getElementById('filterClass').value;
-    let history = [...fetchedExamHistory];
+    const filterDay = document.getElementById('filterExamDay')?.value || 'today';
+    let history = filterDay === 'all' ? [...fetchedExamHistory] : getTodayExamResults();
 
     if (filterClass !== "ALL") {
       const wantedClass = normalizeDashboardClass(filterClass);
@@ -2468,7 +2506,8 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     }
 
     if (history.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#94a3b8;">Belum ada data ujian yang masuk.</td></tr>`;
+      const emptyMessage = filterDay === 'all' ? 'Belum ada data hasil ujian yang tersimpan.' : 'Belum ada hasil ujian yang masuk untuk hari ini (' + makassarDateKey() + ').';
+      tbody.innerHTML = `<tr><td colspan="10" style="text-align:center; color:#94a3b8;">${emptyMessage}</td></tr>`;
       return;
     }
 
@@ -2566,17 +2605,22 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
   function renderScheduleRows() {
     const tbody = document.getElementById('scheduleTableBody');
     if (!tbody) return;
-    if (!scheduleRows.length) {
-      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;">Belum ada jadwal. Tambahkan jadwal di atas.</td></tr>';
+    const today = makassarDateKey();
+    const visible = scheduleRows.map((row,index)=>({row,index})).filter(({row}) =>
+      scheduleViewFilter === 'history' ? row.date < today : row.date >= today
+    );
+    if (!visible.length) {
+      const message = scheduleViewFilter === 'history' ? 'Belum ada riwayat jadwal sebelum hari ini.' : 'Tidak ada jadwal hari ini atau mendatang.';
+      tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:#64748b;">' + message + '</td></tr>';
       updateDashboardAnalytics(); renderTodaySchedulePreview(); return;
     }
-    tbody.innerHTML = scheduleRows.map((row,i) => `
+    tbody.innerHTML = visible.map(({row,index}) => `
       <tr>
-        <td><input type="date" value="${escapeHtml(row.date)}" onchange="updateScheduleRow(${i},'date',this.value)"></td>
-        <td><input type="time" value="${escapeHtml(row.start)}" onchange="updateScheduleRow(${i},'start',this.value)"></td>
-        <td><input type="time" value="${escapeHtml(row.end)}" onchange="updateScheduleRow(${i},'end',this.value)"></td>
-        <td><select onchange="updateScheduleRow(${i},'subject',this.value)">${SCHEDULE_SUBJECT_OPTIONS.map(([v,l]) => `<option value="${v}" ${v===row.subject?'selected':''}>${l}</option>`).join('')}</select></td>
-        <td><button class="btn btn-logout" style="padding:7px 10px;" onclick="removeScheduleRow(${i})"><i class="fa-solid fa-trash"></i> Hapus</button></td>
+        <td><input type="date" value="${escapeHtml(row.date)}" onchange="updateScheduleRow(${index},'date',this.value)"></td>
+        <td><input type="time" value="${escapeHtml(row.start)}" onchange="updateScheduleRow(${index},'start',this.value)"></td>
+        <td><input type="time" value="${escapeHtml(row.end)}" onchange="updateScheduleRow(${index},'end',this.value)"></td>
+        <td><select onchange="updateScheduleRow(${index},'subject',this.value)">${SCHEDULE_SUBJECT_OPTIONS.map(([v,l]) => `<option value="${v}" ${v===row.subject?'selected':''}>${l}</option>`).join('')}</select></td>
+        <td><button class="btn btn-logout" style="padding:7px 10px;" onclick="removeScheduleRow(${index})"><i class="fa-solid fa-trash"></i> Hapus</button></td>
       </tr>`).join('');
     updateDashboardAnalytics();
     renderTodaySchedulePreview();
@@ -2584,10 +2628,9 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
   function renderTodaySchedulePreview(){
     const el=document.getElementById('todaySchedulePreview'); if(!el)return;
-    const today=new Date().toISOString().slice(0,10);
+    const today=makassarDateKey();
     const rows=scheduleRows.filter(r=>r.date===today).slice(0,3);
-    const source=rows.length?rows:scheduleRows.slice(0,3);
-    el.innerHTML=source.length?source.map(r=>`<div class=\"today-slot\"><b>${escapeHtml(r.date)} · ${escapeHtml(r.start)}–${escapeHtml(r.end)}</b><span>${escapeHtml(scheduleSubjectLabel(r.subject))}</span></div>`).join(''):'<div style=\"font-size:.68rem;color:#8193a6\">Belum ada jadwal.</div>';
+    el.innerHTML=rows.length?rows.map(r=>`<div class="today-slot"><b>${escapeHtml(r.date)} · ${escapeHtml(r.start)}–${escapeHtml(r.end)}</b><span>${escapeHtml(scheduleSubjectLabel(r.subject))}</span></div>`).join(''):'<div style="font-size:.68rem;color:#8193a6">Tidak ada jadwal ujian hari ini.</div>';
   }
 
   function updateScheduleRow(index, field, value) {
