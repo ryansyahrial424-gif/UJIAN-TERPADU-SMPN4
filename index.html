@@ -1955,7 +1955,13 @@ body::after {
         studentData.sessionSubject = String(subjectAuth.subject || subj);
         studentData.allowedSubjects = Array.isArray(subjectAuth.schedule?.subjects) ? subjectAuth.schedule.subjects.slice() : (studentData.allowedSubjects || [subj]);
         studentData.sessionSchedule = subjectAuth.schedule || studentData.sessionSchedule || null;
-      } catch (err) { alert('Gagal memverifikasi jadwal ujian. Silakan coba lagi.'); return; }
+      } catch (err) {
+        console.error('Verifikasi jadwal/mapel ditolak server:', err);
+        const detail = String(err && err.message || err || '').trim();
+        alert(detail || 'Tidak dapat memverifikasi izin mata pelajaran. Periksa koneksi internet dan coba muat ulang halaman.');
+        updateScheduleAccessUI();
+        return;
+      }
 
       let runtime;
       try {
