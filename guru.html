@@ -2333,7 +2333,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     const button = document.getElementById('runtimeStopButton');
     if (button) { button.disabled = true; button.textContent = 'Memproses penghentian...'; }
     try {
-      const result = await callSupabaseTeacherApi('stop-class-exam-sessions', {
+      const result = await runtimeAdminCall('stop-class-exam-sessions', {
         class_name: className,
         subject_name: subjectName,
         reason: 'Dihentikan manual melalui dashboard guru'
