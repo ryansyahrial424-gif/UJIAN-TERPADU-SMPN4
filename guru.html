@@ -913,9 +913,22 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     <div class="card">
       <h2><i class="fa-solid fa-clipboard-list"></i> Daftar Nilai & Hasil Ujian Siswa</h2>
       <div style="font-size:.82rem;color:#64748b;margin:-6px 0 12px;"></div>
-      <div class="flex-row" style="margin-bottom: 15px;">
-        <div style="flex:1;">
-          <label style="font-size:0.85rem; font-weight:600;">Filter Kelas:</label>
+      <div class="flex-row" style="margin-bottom:15px;gap:12px;align-items:end;flex-wrap:wrap;">
+        <div style="flex:1;min-width:170px;">
+          <label for="resultFilterDate" style="font-size:.85rem;font-weight:600;">Tanggal Ujian:</label>
+          <input id="resultFilterDate" type="date" class="form-control" onchange="renderTable();updateDashboardAnalytics()">
+          <label style="display:flex;gap:7px;align-items:center;margin-top:7px;font-size:.78rem;font-weight:500;">
+            <input id="resultFilterAllDates" type="checkbox" onchange="toggleResultDateFilter();renderTable();updateDashboardAnalytics()"> Tampilkan semua tanggal
+          </label>
+        </div>
+        <div style="flex:1;min-width:180px;">
+          <label for="resultFilterSubject" style="font-size:.85rem;font-weight:600;">Mata Pelajaran:</label>
+          <select id="resultFilterSubject" class="form-control" onchange="renderTable();updateDashboardAnalytics()">
+            <option value="ALL">Semua Mata Pelajaran</option>
+          </select>
+        </div>
+        <div style="flex:1;min-width:150px;">
+          <label for="filterClass" style="font-size:.85rem;font-weight:600;">Kelas:</label>
           <select id="filterClass" class="form-control" onchange="renderTable()">
             <option value="ALL">Semua Kelas</option>
             <option value="7.1">Kelas 7.1</option>
@@ -928,6 +941,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
           </select>
         </div>
       </div>
+      <div id="resultFilterSummary" style="font-size:.78rem;color:#64748b;margin:-5px 0 12px;">Memuat filter tanggal dan mata pelajaran...</div>
       <div style="overflow-x:auto;">
         <table id="exportTable">
           <thead>
@@ -2334,8 +2348,64 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     const statusCtx=document.getElementById('rtStatusChart');
     if(statusCtx){if(rtStatusChart)rtStatusChart.destroy();rtStatusChart=new Chart(statusCtx,{type:'doughnut',data:{labels:['Selesai','Sedang Ujian','Terdeteksi keluar tab','Belum Mulai'],datasets:[{data:[done,active,tabOut,waiting],borderWidth:3}]},options:{responsive:true,maintainAspectRatio:false,cutout:'68%',plugins:{legend:{position:'bottom',labels:{boxWidth:10,font:{size:10}}}}}});}
   }
+  function getMakassarDateKey(value){
+    if(value===null||value===undefined||value==='') return '';
+    let date;
+    if(typeof value==='number'&&Number.isFinite(value)) date=new Date(value);
+    else {
+      const raw=String(value).trim();
+      if(/^\\d{4}-\\d{2}-\\d{2}/.test(raw)) return raw.slice(0,10);
+      if(/^\\d{10,13}$/.test(raw)){const n=Number(raw);date=new Date(raw.length===10?n*1000:n);}
+      else date=new Date(raw);
+    }
+    if(!date||Number.isNaN(date.getTime())) return '';
+    const parts=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Makassar',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(date);
+    const part=k=>parts.find(x=>x.type===k)?.value||'';
+    return part('year')+'-'+part('month')+'-'+part('day');
+  }
+  function getExamRecordDateKey(item){
+    const raw=item.startTime??item.start_time??item.started_at??item.startedAt??item.sessionCreatedAt??item.session_created_at??item.time??item.received_at??item.receivedAt??item.waktu_kirim;
+    return getMakassarDateKey(raw);
+  }
+  function getFilteredDashboardHistory(){
+    const all=Array.isArray(fetchedExamHistory)?fetchedExamHistory:[];
+    const allDates=document.getElementById('resultFilterAllDates')?.checked===true;
+    const selectedDate=document.getElementById('resultFilterDate')?.value||getMakassarDateKey(Date.now());
+    const selectedSubject=document.getElementById('resultFilterSubject')?.value||'ALL';
+    return all.filter(item=>{
+      if(!allDates&&getExamRecordDateKey(item)!==selectedDate) return false;
+      const subject=String(item.subject??item.subject_name??item.mapel??'').trim();
+      if(selectedSubject!=='ALL'&&subject!==selectedSubject) return false;
+      return true;
+    });
+  }
+  function toggleResultDateFilter(){
+    const all=document.getElementById('resultFilterAllDates')?.checked===true;
+    const date=document.getElementById('resultFilterDate');
+    if(date) date.disabled=all;
+  }
+  function refreshResultSubjectOptions(){
+    const sel=document.getElementById('resultFilterSubject');
+    if(!sel) return;
+    const current=sel.value||'ALL';
+    const subjects=[...new Set((Array.isArray(fetchedExamHistory)?fetchedExamHistory:[])
+      .map(x=>String(x.subject??x.subject_name??x.mapel??'').trim()).filter(Boolean))]
+      .sort((a,b)=>a.localeCompare(b,'id'));
+    sel.replaceChildren();
+    const all=document.createElement('option');all.value='ALL';all.textContent='Semua Mata Pelajaran';sel.appendChild(all);
+    subjects.forEach(subject=>{const option=document.createElement('option');option.value=subject;option.textContent=subject;sel.appendChild(option);});
+    sel.value=subjects.includes(current)?current:'ALL';
+  }
+  function updateResultFilterSummary(count){
+    const el=document.getElementById('resultFilterSummary');if(!el)return;
+    const date=document.getElementById('resultFilterDate')?.value||getMakassarDateKey(Date.now());
+    const all=document.getElementById('resultFilterAllDates')?.checked===true;
+    const subject=document.getElementById('resultFilterSubject');
+    const subjectLabel=subject?.selectedOptions?.[0]?.textContent||'Semua Mata Pelajaran';
+    el.textContent=(all?'Semua tanggal':('Tanggal '+date))+' · '+subjectLabel+' · '+count+' hasil ditampilkan. Riwayat lain tetap tersimpan.';
+  }
   function updateDashboardAnalytics(){
-    const data=Array.isArray(fetchedExamHistory)?fetchedExamHistory:[];
+    const data=getFilteredDashboardHistory();
     const totalStudents=Math.max(0, Number(dashboardRosterCount)||177);
     const keyOf=x=>String(x.studentId||x.id||x.nis||((x.name||'')+'|'+(getDashboardClass(x)||''))).trim();
     const latest=new Map(); data.forEach(x=>{const k=keyOf(x);if(k)latest.set(k,x);});
@@ -2459,8 +2529,14 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
   function renderTable() {
     const tbody = document.getElementById('resultTableBody');
-    const filterClass = document.getElementById('filterClass').value;
-    let history = [...fetchedExamHistory];
+    if(!tbody) return;
+    const dateInput=document.getElementById('resultFilterDate');
+    if(dateInput&&!dateInput.value) dateInput.value=getMakassarDateKey(Date.now());
+    toggleResultDateFilter();
+    refreshResultSubjectOptions();
+    const filterClass = document.getElementById('filterClass')?.value||'ALL';
+    let history = getFilteredDashboardHistory();
+    updateResultFilterSummary(history.length);
 
     if (filterClass !== "ALL") {
       const wantedClass = normalizeDashboardClass(filterClass);
@@ -2584,7 +2660,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
   function renderTodaySchedulePreview(){
     const el=document.getElementById('todaySchedulePreview'); if(!el)return;
-    const today=new Date().toISOString().slice(0,10);
+    const today=getMakassarDateKey(Date.now());
     const rows=scheduleRows.filter(r=>r.date===today).slice(0,3);
     const source=rows.length?rows:scheduleRows.slice(0,3);
     el.innerHTML=source.length?source.map(r=>`<div class=\"today-slot\"><b>${escapeHtml(r.date)} · ${escapeHtml(r.start)}–${escapeHtml(r.end)}</b><span>${escapeHtml(scheduleSubjectLabel(r.subject))}</span></div>`).join(''):'<div style=\"font-size:.68rem;color:#8193a6\">Belum ada jadwal.</div>';
