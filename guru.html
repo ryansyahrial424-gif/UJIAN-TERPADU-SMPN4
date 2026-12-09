@@ -2354,8 +2354,8 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     if(typeof value==='number'&&Number.isFinite(value)) date=new Date(value);
     else {
       const raw=String(value).trim();
-      if(/^\\d{4}-\\d{2}-\\d{2}/.test(raw)) return raw.slice(0,10);
-      if(/^\\d{10,13}$/.test(raw)){const n=Number(raw);date=new Date(raw.length===10?n*1000:n);}
+      if(/^\d{4}-\d{2}-\d{2}$/.test(raw)) return raw;
+      if(/^\d{10,13}$/.test(raw)){const n=Number(raw);date=new Date(raw.length===10?n*1000:n);}
       else date=new Date(raw);
     }
     if(!date||Number.isNaN(date.getTime())) return '';
