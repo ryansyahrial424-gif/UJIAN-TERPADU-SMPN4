@@ -2819,7 +2819,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
       }
 
       const rows = records.map((item, index) => {
-        const essay = getEssayAnswerLines(item).join('\\n');
+        const essay = getEssayAnswerLines(item).join('\n');
         const violations = item.violations ?? item.violation_count ?? item.violationCount ?? 0;
         const className = normalizeDashboardClass(getDashboardClass(item)) || '-';
         const studentName = (resolveDashboardStudent(item) || {}).name || item.name || item.student_name || '-';
