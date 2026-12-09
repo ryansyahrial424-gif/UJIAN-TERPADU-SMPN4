@@ -769,7 +769,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
 
       <div class="card" id="runtime-admin-card" style="margin:14px 0;padding:18px;border:1px solid #93c5fd;background:linear-gradient(135deg,#fff 0%,#eff6ff 100%);">
         <h2 style="margin:0 0 6px;color:#1d4ed8;"><i class="fa-solid fa-shield-halved"></i> Kontrol Runtime Ujian (Administrator)</h2>
-        <p style="margin:0 0 14px;color:#475569;font-size:.84rem;">Blokir login baru tanpa mengganggu siswa yang sedang mengerjakan, atau buka kembali login sesuai jadwal. PIN administrator terpisah wajib diisi.</p>
+        <p style="margin:0 0 14px;color:#475569;font-size:.84rem;">Blokir login baru tanpa mengganggu siswa yang sedang mengerjakan, atau buka kembali login sesuai jadwal. Kunci administrator terpisah wajib diisi.</p>
         <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
           <div class="form-group" style="flex:1;min-width:180px;margin:0;">
             <label for="runtimeAdminPin">Kunci Administrator Runtime</label>
@@ -2157,7 +2157,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
   let runtimeAdminControls = [];
   async function runtimeAdminCall(action, extra = {}) {
     const pin = document.getElementById('runtimeAdminPin')?.value || '';
-    if (!pin) throw new Error('Masukkan PIN administrator runtime.');
+    if (!pin) throw new Error('Masukkan kunci administrator runtime.');
     return callSupabaseTeacherApi(action, { runtime_admin_pin: pin, ...extra });
   }
   async function loadRuntimeAdminState() {
