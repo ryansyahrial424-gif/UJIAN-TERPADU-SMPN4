@@ -809,6 +809,10 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
           <div><span class="eyebrow">TEACHER CONTROL CENTER</span><h1>Panel Kontrol Ujian</h1><p>Monitoring peserta, status ujian, nilai sementara, dan keamanan dalam satu tampilan.</p></div>
           <div class="overview-clock"><i class="fa-regular fa-clock"></i><span id="dashboardClock">--:--:--</span></div>
         </div>
+        <div class="flex-row" style="justify-content:flex-end;align-items:center;gap:10px;flex-wrap:wrap;margin:0 0 12px;">
+          <small id="dashboardClearStatus" style="color:#64748b;">Pembersihan hanya menyembunyikan aktivitas lama; riwayat nilai tetap tersimpan.</small>
+          <button type="button" class="btn btn-logout" id="clearTodayDashboardButton" onclick="clearTodayDashboardView()"><i class="fa-solid fa-broom"></i> Bersihkan Aktivitas Ujian Hari Ini</button>
+        </div>
         <div class="rt-stats-grid">
           <div class="rt-stat rt-total"><div class="rt-stat-icon"><i class="fa-solid fa-users"></i></div><div><span>Total Siswa</span><strong id="rtTotalStudents">177</strong><small>Data peserta terdaftar</small></div></div>
           <div class="rt-stat rt-done"><div class="rt-stat-icon"><i class="fa-solid fa-circle-check"></i></div><div><span>Selesai</span><strong id="rtDoneStudents">0</strong><small>Ujian sudah terkonfirmasi</small></div></div>
@@ -2384,14 +2388,54 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
     const raw=item.startTime??item.start_time??item.started_at??item.startedAt??item.sessionCreatedAt??item.session_created_at??item.time??item.received_at??item.receivedAt??item.waktu_kirim;
     return getMakassarDateKey(raw);
   }
+  const DASHBOARD_CLEAR_STORAGE_KEY = 'smpn4_admin_dashboard_clear_v1';
+  function getDashboardClearMarkers(){
+    try {
+      const parsed=JSON.parse(localStorage.getItem(DASHBOARD_CLEAR_STORAGE_KEY)||'{}');
+      return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:{};
+    } catch (_) { return {}; }
+  }
+  function getExamRecordTimestamp(item){
+    const raw=item.startTime??item.start_time??item.started_at??item.startedAt??item.sessionCreatedAt??item.session_created_at??item.time??item.received_at??item.receivedAt??item.waktu_kirim;
+    if(raw===null||raw===undefined||raw==='') return 0;
+    const rawText=String(raw).trim();
+    const n=typeof raw==='number'?raw:/^\d{10,13}$/.test(rawText)?Number(rawText):NaN;
+    const parsed=Number.isFinite(n)?new Date(rawText.length===10?n*1000:n):new Date(raw);
+    return Number.isNaN(parsed.getTime())?0:parsed.getTime();
+  }
+  function clearTodayDashboardView(){
+    const today=getMakassarDateKey(Date.now());
+    const active=Array.isArray(activeExamSessions)?activeExamSessions.length:0;
+    if(active>0){
+      alert('Dashboard belum dapat dibersihkan karena masih ada '+active+' sesi ujian aktif. Selesaikan ujian terlebih dahulu.');
+      return;
+    }
+    if(!confirm('Sembunyikan aktivitas ujian yang sudah tercatat sampai saat ini untuk tanggal '+today+'? Nilai, jawaban, dan riwayat ujian TIDAK dihapus. Aktivitas baru setelah pembersihan tetap akan muncul.')) return;
+    try {
+      const markers=getDashboardClearMarkers();
+      markers[today]=Date.now();
+      localStorage.setItem(DASHBOARD_CLEAR_STORAGE_KEY,JSON.stringify(markers));
+      const status=document.getElementById('dashboardClearStatus');
+      if(status) status.textContent='Aktivitas sebelum '+new Date(markers[today]).toLocaleTimeString('id-ID',{timeZone:'Asia/Makassar'})+' disembunyikan di perangkat ini. Riwayat nilai tetap tersimpan.';
+      updateDashboardAnalytics();
+      alert('Tampilan aktivitas ujian hari ini berhasil dibersihkan pada perangkat ini. Data nilai dan riwayat tetap aman.');
+    } catch(error) {
+      alert('Pembersihan tidak dapat disimpan di browser ini. Periksa izin penyimpanan browser lalu coba kembali.');
+    }
+  }
   function getFilteredDashboardHistory(){
     const all=Array.isArray(fetchedExamHistory)?fetchedExamHistory:[];
     const allDates=document.getElementById('resultFilterAllDates')?.checked===true;
     const selectedDate=document.getElementById('resultFilterDate')?.value||getMakassarDateKey(Date.now());
     const selectedSubject=document.getElementById('resultFilterSubject')?.value||'ALL';
     const selectedClass=document.getElementById('filterClass')?.value||'ALL';
+    const clearMarkers=getDashboardClearMarkers();
     return all.filter(item=>{
-      if(!allDates&&getExamRecordDateKey(item)!==selectedDate) return false;
+      const itemDate=getExamRecordDateKey(item);
+      if(!allDates&&itemDate!==selectedDate) return false;
+      const clearedAt=Number(clearMarkers[itemDate]||0);
+      const itemTimestamp=getExamRecordTimestamp(item);
+      if(clearedAt>0&&itemTimestamp>0&&itemTimestamp<=clearedAt) return false;
       const subject=String(item.subject??item.subject_name??item.mapel??'').trim();
       if(selectedSubject!=='ALL'&&subject!==selectedSubject) return false;
       if(selectedClass!=='ALL'&&normalizeDashboardClass(getDashboardClass(item))!==normalizeDashboardClass(selectedClass)) return false;
