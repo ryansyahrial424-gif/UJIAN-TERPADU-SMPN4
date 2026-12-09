@@ -1823,6 +1823,33 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!["pause-login", "resume-login", "emergency-stop"].includes(mode)) return respond({ ok: false, success: false, message: "Mode kontrol runtime tidak valid.", databaseChanged: false }, 400);
         if (!className || !subjectName) return respond({ ok: false, success: false, message: "Pilih cakupan kelas dan mata pelajaran.", databaseChanged: false }, 400);
 
+        // Cabut sesi aktif harus menggunakan cakupan kelas/mapel yang dipilih langsung.
+        // Jangan bergantung pada smpn4_question_settings: sesi yang sudah berjalan
+        // tetap harus dapat dicabut walaupun konfigurasi bank soal berubah/tidak cocok.
+        if (mode === "emergency-stop") {
+          const { data, error } = await supabase.rpc("smpn4_stop_class_exam_sessions", {
+            p_class_name: className,
+            p_subject_name: subjectName,
+            p_exam_date: examDate,
+            p_teacher_session_hash: sessionHash,
+            p_reason: "DARURAT: " + reason,
+          });
+          if (error) throw error;
+          const result = data && typeof data === "object" ? data as Record<string, unknown> : {};
+          const stoppedCount = Number(result.stopped_count ?? 0);
+          return respond({
+            ok: true, success: true, mode,
+            affected_combinations: 1,
+            revoked_sessions: stoppedCount,
+            exam_date: examDate,
+            ...result,
+            message: stoppedCount > 0
+              ? "Penghentian darurat selesai. " + stoppedCount + " sesi aktif pada kelas dan mata pelajaran yang dipilih telah dicabut; data jawaban yang sudah tersimpan tidak dihapus."
+              : "Tidak ditemukan sesi aktif yang cocok pada kelas dan mata pelajaran yang dipilih. Tidak ada data jawaban yang dihapus.",
+            databaseChanged: stoppedCount > 0,
+          });
+        }
+
         const [{ data: settings, error: settingsError }, { data: roster, error: rosterError }] = await Promise.all([
           supabase.from("smpn4_question_settings").select("class_name,subject_name"),
           supabase.from("smpn4_student_roster").select("class_name").eq("is_active", true),
