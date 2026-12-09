@@ -1806,7 +1806,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
           ]);
           if (controlsError) throw controlsError;
           if (settingsError) throw settingsError;
-          const combinations = Array.from(new Map((settings || []).map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }])).values());
+          const combinations = Array.from(new Map<string, {class_name:string;subject_name:string}>((settings || []).map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }] as const)).values());
           return respond({ ok: true, success: true, exam_date: examDate, controls: controls || [], combinations, databaseChanged: false });
         }
 
@@ -1821,7 +1821,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (settingsError) throw settingsError;
         const combinations = Array.from(new Map((settings || [])
           .filter((x: any) => (className === "*" || String(x.class_name).trim() === className) && (subjectName === "*" || String(x.subject_name).trim() === subjectName))
-          .map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }])).values());
+          .map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }] as const)).values());
         if (!combinations.length) return respond({ ok: false, success: false, message: "Tidak ditemukan kombinasi kelas dan mata pelajaran pada pengaturan soal.", databaseChanged: false }, 404);
 
         let changed = 0, revoked = 0;
@@ -1882,6 +1882,10 @@ Deno.serve(async (req: Request): Promise<Response> => {
       }
 
       if (action === "stop-class-exam-sessions") {
+        const adminPin = cleanText(body.runtime_admin_pin, 200);
+        const configuredAdminPin = (Deno.env.get("SMPN4_RUNTIME_ADMIN_PIN") || "").trim();
+        if (!configuredAdminPin) return respond({ ok: false, success: false, message: "Penghentian darurat terkunci: secret SMPN4_RUNTIME_ADMIN_PIN belum dikonfigurasi.", databaseChanged: false }, 503);
+        if (!adminPin || !safeEqual(adminPin, configuredAdminPin)) return respond({ ok: false, success: false, message: "PIN administrator runtime tidak valid.", databaseChanged: false }, 403);
         const className = cleanText(body.class_name, 40);
         const subjectName = cleanText(body.subject_name, 120);
         const reason = cleanText(body.reason, 500) || "Dihentikan manual oleh guru";
