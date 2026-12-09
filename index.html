@@ -282,6 +282,19 @@
       .quiz-timer-label { font-size: .62rem; }
     }
     .options-grid { display: grid; gap: 12px; margin-top: 18px; }
+    /* Navigasi nomor soal dibuat ringan: tombol sederhana tanpa animasi/efek berat. */
+    .question-nav-panel { margin: 18px 0 4px; padding: 12px; border: 1px solid #dbeafe; border-radius: 14px; background: #f8fbff; }
+    .question-nav-title { display:flex; align-items:center; justify-content:space-between; gap:8px; margin-bottom:10px; color:#334155; font-size:.84rem; font-weight:800; }
+    .question-nav-legend { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px; color:#64748b; font-size:.72rem; }
+    .question-nav-legend span { display:inline-flex; align-items:center; gap:5px; }
+    .question-nav-dot { width:9px; height:9px; border-radius:3px; display:inline-block; }
+    .question-nav-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(38px,1fr)); gap:7px; }
+    .question-nav-btn { min-height:38px; border:1px solid #cbd5e1; border-radius:9px; background:#e2e8f0; color:#334155; font:800 .82rem inherit; cursor:pointer; touch-action:manipulation; }
+    .question-nav-btn.answered { background:#dcfce7; border-color:#86efac; color:#166534; }
+    .question-nav-btn.current { background:#fef3c7; border:2px solid #f59e0b; color:#92400e; }
+    .question-nav-btn.current.answered { background:#fef3c7; border-color:#f59e0b; color:#92400e; }
+    .question-nav-btn:focus-visible { outline:3px solid rgba(2,132,199,.35); outline-offset:2px; }
+    @media (max-width:480px) { .question-nav-panel { padding:10px; } .question-nav-grid { grid-template-columns:repeat(6,minmax(0,1fr)); gap:6px; } .question-nav-btn { min-height:36px; } }
     .option-btn { 
       background: #f8fafc; 
       border: 1.5px solid var(--border-color); 
@@ -759,6 +772,16 @@ body::after {
         <div id="quizContent" style="margin-top: 15px;" class="notranslate" translate="no"></div>
         <div id="serverAutosaveStatus" role="status" aria-live="polite" style="margin-top:10px;font-size:.78rem;color:#64748b;text-align:right;">Cadangan lokal aktif; sinkronisasi server menunggu jawaban.</div>
       </div>
+
+      <section id="questionNavPanel" class="question-nav-panel" aria-label="Daftar nomor soal" hidden>
+        <div class="question-nav-title"><span>Daftar Nomor Soal</span><span id="questionNavProgress">0 terjawab</span></div>
+        <div class="question-nav-legend" aria-hidden="true">
+          <span><i class="question-nav-dot" style="background:#22c55e"></i> Terjawab</span>
+          <span><i class="question-nav-dot" style="background:#f59e0b"></i> Sedang dibuka</span>
+          <span><i class="question-nav-dot" style="background:#cbd5e1"></i> Belum dijawab</span>
+        </div>
+        <div id="questionNavGrid" class="question-nav-grid"></div>
+      </section>
 
       <!-- NAVIGASI TOMBOL KEMBALI, SELESAI & BERIKUTNYA -->
       <div class="btn-group">
@@ -1286,11 +1309,13 @@ body::after {
       translationDetectionStreak = 0;
 
       translationObserver = new MutationObserver(() => pollAutoTranslate());
+      // Observer dibatasi pada atribut dokumen. Deteksi elemen terjemahan yang
+      // disisipkan pihak ketiga tetap dilakukan oleh polling 1,2 detik di bawah.
+      // Mengamati seluruh perubahan childList/subtree membuat DOM soal aktif
+      // terus memicu callback dan membebani perangkat seluler.
       translationObserver.observe(document.documentElement, {
         attributes: true,
-        attributeFilter: ['class', 'lang', 'translate'],
-        childList: true,
-        subtree: true
+        attributeFilter: ['class', 'lang', 'translate']
       });
 
       translationViolationTimer = setInterval(pollAutoTranslate, 1200);
@@ -2301,15 +2326,73 @@ body::after {
       return true;
     }
 
+    function isQuestionAnswered(index) {
+      const q = getQuestions()[index];
+      if (!q) return false;
+      if (q.type === 'essay') return String(userAnswersEssay[index] || '').trim().length > 0;
+      return userAnswersPG[index] !== undefined && userAnswersPG[index] !== null && userAnswersPG[index] !== '';
+    }
+
+    function renderQuestionNavigator() {
+      const panel = document.getElementById('questionNavPanel');
+      const grid = document.getElementById('questionNavGrid');
+      if (!panel || !grid) return;
+      const questions = getQuestions();
+      if (!questions.length) { panel.hidden = true; grid.replaceChildren(); return; }
+      panel.hidden = false;
+      const fragment = document.createDocumentFragment();
+      questions.forEach((q, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'question-nav-btn';
+        btn.textContent = String(index + 1);
+        btn.dataset.questionIndex = String(index);
+        btn.setAttribute('aria-label', 'Buka soal nomor ' + (index + 1) + (isQuestionAnswered(index) ? ', sudah dijawab' : ', belum dijawab'));
+        btn.addEventListener('click', () => goToQuestion(index));
+        fragment.appendChild(btn);
+      });
+      grid.replaceChildren(fragment);
+      updateQuestionNavigator();
+    }
+
+    function updateQuestionNavigator() {
+      const grid = document.getElementById('questionNavGrid');
+      const progress = document.getElementById('questionNavProgress');
+      if (!grid) return;
+      const questions = getQuestions();
+      let answered = 0;
+      grid.querySelectorAll('.question-nav-btn').forEach((btn) => {
+        const index = Number(btn.dataset.questionIndex);
+        const isAnswered = isQuestionAnswered(index);
+        if (isAnswered) answered++;
+        btn.classList.toggle('answered', isAnswered);
+        btn.classList.toggle('current', index === currentIdx);
+        btn.setAttribute('aria-current', index === currentIdx ? 'step' : 'false');
+        btn.setAttribute('aria-label', 'Buka soal nomor ' + (index + 1) + (isAnswered ? ', sudah dijawab' : ', belum dijawab') + (index === currentIdx ? ', sedang dibuka' : ''));
+      });
+      if (progress) progress.textContent = answered + ' dari ' + questions.length + ' terjawab';
+    }
+
+    function goToQuestion(index) {
+      const questions = getQuestions();
+      const target = Number(index);
+      if (!Number.isInteger(target) || target < 0 || target >= questions.length || examFinished) return;
+      if (target === currentIdx) return;
+      currentIdx = target;
+      showQuestion();
+      document.getElementById('questionContainer')?.scrollIntoView({ behavior: 'auto', block: 'start' });
+    }
+
     function showQuestion() {
       const questions = getQuestions();
       const contentArea = document.getElementById('quizContent');
-      contentArea.innerHTML = '';
+      contentArea.replaceChildren();
+      renderQuestionNavigator();
 
       // Hapus gambar soal sebelumnya secara sinkron sebelum menampilkan soal baru.
       // Ini mencegah gambar soal 6/7/8/10/11/12/14 terbawa ke soal berikutnya.
-      const oldQuestionImages = document.querySelectorAll('#questionContainer .question-source-images');
-      oldQuestionImages.forEach(el => el.remove());
+      const questionContainer = document.getElementById('questionContainer');
+      questionContainer?.querySelectorAll('.question-source-images').forEach(el => el.remove());
 
       if (questions.length === 0) {
         document.getElementById('sectionBadge').style.display = 'none';
@@ -2372,7 +2455,9 @@ body::after {
         textarea.placeholder = "Tuliskan langkah-langkah penyelesaian dan jawaban Anda di sini...";
         textarea.value = userAnswersEssay[currentIdx] || '';
         textarea.oninput = (e) => {
+          const wasAnswered = isQuestionAnswered(currentIdx);
           userAnswersEssay[currentIdx] = e.target.value;
+          if (wasAnswered !== isQuestionAnswered(currentIdx)) updateQuestionNavigator();
           scheduleServerAutosave();
         };
 
@@ -2384,6 +2469,7 @@ body::after {
       document.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
       btn.classList.add('selected');
       userAnswersPG[currentIdx] = selectedIdx;
+      updateQuestionNavigator();
       scheduleServerAutosave();
     }
 
