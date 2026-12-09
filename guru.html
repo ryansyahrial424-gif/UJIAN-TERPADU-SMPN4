@@ -767,8 +767,35 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
         <div id="statusText" class="status-text" style="margin-top:12px;">Status: Siap memuat data...</div>
       </div>
 
+      <div class="card" id="runtime-admin-card" style="margin:14px 0;padding:18px;border:1px solid #93c5fd;background:linear-gradient(135deg,#fff 0%,#eff6ff 100%);">
+        <h2 style="margin:0 0 6px;color:#1d4ed8;"><i class="fa-solid fa-shield-halved"></i> Kontrol Runtime Ujian (Administrator)</h2>
+        <p style="margin:0 0 14px;color:#475569;font-size:.84rem;">Blokir login baru tanpa mengganggu siswa yang sedang mengerjakan, atau buka kembali login sesuai jadwal. PIN administrator terpisah wajib diisi.</p>
+        <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
+          <div class="form-group" style="flex:1;min-width:180px;margin:0;">
+            <label for="runtimeAdminPin">PIN Administrator Runtime</label>
+            <input id="runtimeAdminPin" type="password" class="form-control" autocomplete="current-password" placeholder="Masukkan PIN khusus administrator">
+          </div>
+          <div class="form-group" style="flex:1;min-width:130px;margin:0;">
+            <label for="runtimeAdminClass">Cakupan kelas</label>
+            <select id="runtimeAdminClass" class="form-control"><option value="*">Semua kelas</option><option>7.1</option><option>7.2</option><option>7.3</option><option>8.1</option><option>8.2</option><option>9.1</option><option>9.2</option></select>
+          </div>
+          <div class="form-group" style="flex:1;min-width:150px;margin:0;">
+            <label for="runtimeAdminSubject">Mata pelajaran</label>
+            <select id="runtimeAdminSubject" class="form-control"><option value="*">Semua mata pelajaran</option></select>
+          </div>
+        </div>
+        <div class="flex-row" style="gap:8px;flex-wrap:wrap;margin-top:12px;">
+          <button type="button" class="btn btn-logout" id="runtimePauseLoginButton" onclick="changeRuntimeLoginGate('pause-login')"><i class="fa-solid fa-user-lock"></i> Hentikan Login Baru</button>
+          <button type="button" class="btn btn-success" id="runtimeResumeLoginButton" onclick="changeRuntimeLoginGate('resume-login')"><i class="fa-solid fa-play"></i> Jalankan / Buka Login</button>
+          <button type="button" class="btn btn-logout" id="runtimeEmergencyStopButton" onclick="changeRuntimeLoginGate('emergency-stop')"><i class="fa-solid fa-triangle-exclamation"></i> Darurat: Cabut Sesi Aktif</button>
+          <button type="button" class="btn btn-info" onclick="loadRuntimeAdminState()"><i class="fa-solid fa-rotate"></i> Perbarui Status</button>
+        </div>
+        <div id="runtimeAdminStatus" class="status-text" style="margin-top:12px;">Status kontrol runtime belum dimuat. Masukkan PIN administrator lalu tekan Perbarui Status.</div>
+        <div id="runtimeAdminControlList" style="margin-top:8px;font-size:.82rem;color:#334155;"></div>
+      </div>
+
       <div class="card" id="runtime-stop-card" style="margin:14px 0;padding:18px;border:1px solid #fecaca;background:linear-gradient(135deg,#fff 0%,#fff7f7 100%);">
-        <h2 style="margin:0 0 6px;color:#991b1b;"><i class="fa-solid fa-circle-stop"></i> Hentikan Runtime Berdasarkan Kelas</h2>
+        <h2 style="margin:0 0 6px;color:#991b1b;"><i class="fa-solid fa-circle-stop"></i> Penghentian Darurat: Cabut Sesi Aktif</h2>
         <p style="margin:0 0 14px;color:#64748b;font-size:.82rem;">Pilih kelas dan sesi mata pelajaran yang sedang berlangsung. Hanya sesi aktif pada pilihan tersebut yang dihentikan; jawaban autosave dan hasil yang sudah masuk tetap disimpan.</p>
         <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
           <div class="form-group" style="flex:1;min-width:130px;margin:0;">
@@ -779,7 +806,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
             <label for="runtimeStopSubject">Sesi / Mata Pelajaran</label>
             <select id="runtimeStopSubject" class="form-control" onchange="renderRuntimeStopControls()"><option value="">Pilih kelas dahulu</option></select>
           </div>
-          <button type="button" class="btn btn-logout" id="runtimeStopButton" onclick="stopSelectedRuntime()" disabled><i class="fa-solid fa-stop"></i> Hentikan Sesi Terpilih</button>
+          <button type="button" class="btn btn-logout" id="runtimeStopButton" onclick="stopSelectedRuntime()" disabled><i class="fa-solid fa-stop"></i> Cabut Sesi Aktif Terpilih</button>
         </div>
         <div id="runtimeStopSummary" class="status-text" style="margin-top:10px;">Memuat daftar sesi ujian yang sedang berlangsung...</div>
       </div>
@@ -2144,6 +2171,64 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
       if (t) t.textContent = `${pct}% dari ${total} siswa tercatat mengikuti ujian hari ini (${data.date || '-'})`;
     }).catch(err => console.error('Gagal memuat kehadiran Supabase:', err));
   }
+  let runtimeAdminControls = [];
+  async function runtimeAdminCall(action, extra = {}) {
+    const pin = document.getElementById('runtimeAdminPin')?.value || '';
+    if (!pin) throw new Error('Masukkan PIN administrator runtime.');
+    return callSupabaseTeacherApi(action, { runtime_admin_pin: pin, ...extra });
+  }
+  async function loadRuntimeAdminState() {
+    const status = document.getElementById('runtimeAdminStatus');
+    if (status) status.textContent = 'Memeriksa status kontrol runtime dari server...';
+    try {
+      const data = await runtimeAdminCall('get-runtime-control-state');
+      runtimeAdminControls = Array.isArray(data.controls) ? data.controls : [];
+      const subjects = [...new Set((data.combinations || []).map(x => String(x.subject_name || '').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'id'));
+      const select = document.getElementById('runtimeAdminSubject');
+      if (select) {
+        const current = select.value || '*';
+        select.replaceChildren();
+        const all = document.createElement('option'); all.value='*'; all.textContent='Semua mata pelajaran'; select.appendChild(all);
+        subjects.forEach(name => { const o=document.createElement('option'); o.value=name; o.textContent=name; select.appendChild(o); });
+        select.value = subjects.includes(current) ? current : '*';
+      }
+      if (status) status.textContent = 'Status server tanggal ' + data.exam_date + ': ' + runtimeAdminControls.length + ' kontrol blokir login aktif. Sesi yang sedang berjalan tidak dihentikan oleh kontrol ini.';
+      const list = document.getElementById('runtimeAdminControlList');
+      if (list) list.textContent = runtimeAdminControls.length
+        ? 'Blokir aktif: ' + runtimeAdminControls.map(x => x.class_name + ' / ' + x.subject_name).join('; ')
+        : 'Tidak ada blokir login runtime yang aktif untuk hari ini.';
+    } catch (error) {
+      if (status) status.textContent = 'Tidak dapat membaca status runtime: ' + (error.message || error);
+      throw error;
+    }
+  }
+  async function changeRuntimeLoginGate(mode) {
+    const className = document.getElementById('runtimeAdminClass')?.value || '*';
+    const subjectName = document.getElementById('runtimeAdminSubject')?.value || '*';
+    const label = mode === 'pause-login' ? 'BLOKIR LOGIN BARU' : mode === 'resume-login' ? 'BUKA KEMBALI LOGIN' : 'PENGHENTIAN DARURAT DAN CABUT SESI AKTIF';
+    const warning = mode === 'pause-login'
+      ? 'Login baru akan diblokir. Siswa yang sedang ujian tetap dapat melanjutkan dan autosave tetap berjalan.'
+      : mode === 'resume-login'
+      ? 'Blokir login pada cakupan ini akan dibuka. Jadwal dan token tetap berlaku; login tetap tunduk pada jadwal.'
+      : 'PERINGATAN: semua sesi aktif dalam cakupan ini akan dicabut. Gunakan hanya untuk keadaan darurat.';
+    if (!confirm(label + '\n\nCakupan: ' + (className === '*' ? 'Semua kelas' : className) + ' / ' + (subjectName === '*' ? 'Semua mapel' : subjectName) + '\n\n' + warning + '\n\nLanjutkan?')) return;
+    const buttons = ['runtimePauseLoginButton','runtimeResumeLoginButton','runtimeEmergencyStopButton'];
+    buttons.forEach(id => { const b=document.getElementById(id); if(b)b.disabled=true; });
+    const status = document.getElementById('runtimeAdminStatus');
+    if (status) status.textContent = 'Mengirim perubahan kontrol ke server...';
+    try {
+      const result = await runtimeAdminCall('set-runtime-control', { mode, class_name: className, subject_name: subjectName, reason: 'Dari panel kontrol runtime administrator' });
+      if (status) status.textContent = result.message + ' Kombinasi terdampak: ' + Number(result.affected_combinations || 0) + '. Sesi dicabut: ' + Number(result.revoked_sessions || 0) + '.';
+      await loadRuntimeAdminState();
+      await fetchActiveExamSessions();
+    } catch (error) {
+      if (status) status.textContent = 'Gagal mengubah runtime: ' + (error.message || error);
+      alert('Perubahan runtime gagal: ' + (error.message || error));
+    } finally {
+      buttons.forEach(id => { const b=document.getElementById(id); if(b)b.disabled=false; });
+    }
+  }
+
   function fetchActiveExamSessions() {
     if (!teacherSession) return Promise.resolve();
     return callSupabaseTeacherApi('get-active-exam-sessions', {}).then(data => {
@@ -2223,7 +2308,7 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
       'HENTIKAN RUNTIME UJIAN?\n\nKelas: ' + className +
       '\nMata pelajaran: ' + subjectName +
       '\nSesi siswa aktif: ' + matching.length +
-      '\n\nJawaban autosave dan hasil yang sudah masuk tidak dihapus. Sesi yang dipilih tidak dapat dilanjutkan siswa.'
+      '\n\nJawaban autosave dan hasil yang sudah masuk tidak dihapus. Sesi aktif yang dipilih akan dicabut. Gunakan kontrol di atas untuk sekadar memblokir login baru tanpa mencabut sesi aktif.'
     );
     if (!confirmed) return;
 
