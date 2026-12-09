@@ -1800,13 +1800,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
         const examDate = String(local.getFullYear()) + "-" + String(local.getMonth() + 1).padStart(2, "0") + "-" + String(local.getDate()).padStart(2, "0");
 
         if (action === "get-runtime-control-state") {
-          const [{ data: controls, error: controlsError }, { data: settings, error: settingsError }] = await Promise.all([
+          const [{ data: controls, error: controlsError }, { data: settings, error: settingsError }, { data: roster, error: rosterError }] = await Promise.all([
             supabase.from("smpn4_exam_runtime_stop_controls").select("class_name,subject_name,exam_date,reason,stopped_at").eq("exam_date", examDate).order("class_name").order("subject_name"),
             supabase.from("smpn4_question_settings").select("class_name,subject_name").order("class_name").order("subject_name"),
+            supabase.from("smpn4_student_roster").select("class_name").eq("is_active", true),
           ]);
           if (controlsError) throw controlsError;
           if (settingsError) throw settingsError;
-          const combinations = Array.from(new Map<string, {class_name:string;subject_name:string}>((settings || []).map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }] as const)).values());
+          if (rosterError) throw rosterError;
+          const classNames = Array.from(new Set((roster || []).map((x: any) => String(x.class_name || "").trim()).filter(Boolean)));
+          const combinations = Array.from(new Map<string, {class_name:string;subject_name:string}>(classNames.flatMap((className: string) =>
+            (settings || []).filter((x: any) => bankClassForClass(className) === String(x.class_name).trim())
+              .map((x: any) => [className + "|" + String(x.subject_name).trim(), { class_name: className, subject_name: String(x.subject_name).trim() }] as const)
+          )).values());
           return respond({ ok: true, success: true, exam_date: examDate, controls: controls || [], combinations, databaseChanged: false });
         }
 
@@ -1817,11 +1823,19 @@ Deno.serve(async (req: Request): Promise<Response> => {
         if (!["pause-login", "resume-login", "emergency-stop"].includes(mode)) return respond({ ok: false, success: false, message: "Mode kontrol runtime tidak valid.", databaseChanged: false }, 400);
         if (!className || !subjectName) return respond({ ok: false, success: false, message: "Pilih cakupan kelas dan mata pelajaran.", databaseChanged: false }, 400);
 
-        const { data: settings, error: settingsError } = await supabase.from("smpn4_question_settings").select("class_name,subject_name");
+        const [{ data: settings, error: settingsError }, { data: roster, error: rosterError }] = await Promise.all([
+          supabase.from("smpn4_question_settings").select("class_name,subject_name"),
+          supabase.from("smpn4_student_roster").select("class_name").eq("is_active", true),
+        ]);
         if (settingsError) throw settingsError;
-        const combinations = Array.from(new Map((settings || [])
-          .filter((x: any) => (className === "*" || String(x.class_name).trim() === className) && (subjectName === "*" || String(x.subject_name).trim() === subjectName))
-          .map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }] as const)).values());
+        if (rosterError) throw rosterError;
+        const classNames = Array.from(new Set((roster || []).map((x: any) => String(x.class_name || "").trim()).filter(Boolean)));
+        const combinations = Array.from(new Map<string, {class_name:string;subject_name:string}>(classNames
+          .filter((name: string) => className === "*" || name === className)
+          .flatMap((name: string) => (settings || [])
+            .filter((x: any) => bankClassForClass(name) === String(x.class_name).trim() && (subjectName === "*" || String(x.subject_name).trim() === subjectName))
+            .map((x: any) => [name + "|" + String(x.subject_name).trim(), { class_name: name, subject_name: String(x.subject_name).trim() }] as const)
+          )).values());
         if (!combinations.length) return respond({ ok: false, success: false, message: "Tidak ditemukan kombinasi kelas dan mata pelajaran pada pengaturan soal.", databaseChanged: false }, 404);
 
         let changed = 0, revoked = 0;
