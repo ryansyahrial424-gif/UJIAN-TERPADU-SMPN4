@@ -1660,7 +1660,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
       "question-update",
       "question-disable",
       "get-token", "set-token", "get-schedule", "save-schedule-settings", "reset-schedule",
-      "get-student-roster", "get-active-exam-sessions", "stop-class-exam-sessions", "get-results", "get-blacklist", "allow-student", "get-today-attendance",
+      "get-student-roster", "get-active-exam-sessions", "stop-class-exam-sessions", "get-runtime-control-state", "set-runtime-control", "get-results", "get-blacklist", "allow-student", "get-today-attendance",
       "get-question-settings", "save-question-settings", "upload-question-image",
       "getBankSoal", "getArchivedBankSoal", "saveBankSoal", "deleteBankSoal", "restoreBankSoal", "importBankSoalBatch", "syncAllBankSoalToSupabase",
     ]);
@@ -1787,6 +1787,86 @@ Deno.serve(async (req: Request): Promise<Response> => {
           }));
         }
         return respond({ ok: true, success: true, students, count: students.length, databaseChanged: false });
+      }
+
+      if (action === "get-runtime-control-state" || action === "set-runtime-control") {
+        const adminPin = cleanText(body.runtime_admin_pin, 200);
+        const configuredAdminPin = (Deno.env.get("SMPN4_RUNTIME_ADMIN_PIN") || "").trim();
+        if (!configuredAdminPin) return respond({ ok: false, success: false, message: "Kontrol runtime belum diaktifkan: secret SMPN4_RUNTIME_ADMIN_PIN belum dikonfigurasi di Supabase.", databaseChanged: false }, 503);
+        if (!adminPin || !safeEqual(adminPin, configuredAdminPin)) return respond({ ok: false, success: false, message: "PIN administrator runtime tidak valid.", databaseChanged: false }, 403);
+
+        const now = new Date();
+        const local = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Makassar" }));
+        const examDate = String(local.getFullYear()) + "-" + String(local.getMonth() + 1).padStart(2, "0") + "-" + String(local.getDate()).padStart(2, "0");
+
+        if (action === "get-runtime-control-state") {
+          const [{ data: controls, error: controlsError }, { data: settings, error: settingsError }] = await Promise.all([
+            supabase.from("smpn4_exam_runtime_stop_controls").select("class_name,subject_name,exam_date,reason,stopped_at").eq("exam_date", examDate).order("class_name").order("subject_name"),
+            supabase.from("smpn4_question_settings").select("class_name,subject_name").order("class_name").order("subject_name"),
+          ]);
+          if (controlsError) throw controlsError;
+          if (settingsError) throw settingsError;
+          const combinations = Array.from(new Map((settings || []).map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }])).values());
+          return respond({ ok: true, success: true, exam_date: examDate, controls: controls || [], combinations, databaseChanged: false });
+        }
+
+        const mode = cleanText(body.mode, 40);
+        const className = cleanText(body.class_name, 40);
+        const subjectName = cleanText(body.subject_name, 120);
+        const reason = cleanText(body.reason, 500) || "Perubahan kontrol runtime oleh administrator";
+        if (!["pause-login", "resume-login", "emergency-stop"].includes(mode)) return respond({ ok: false, success: false, message: "Mode kontrol runtime tidak valid.", databaseChanged: false }, 400);
+        if (!className || !subjectName) return respond({ ok: false, success: false, message: "Pilih cakupan kelas dan mata pelajaran.", databaseChanged: false }, 400);
+
+        const { data: settings, error: settingsError } = await supabase.from("smpn4_question_settings").select("class_name,subject_name");
+        if (settingsError) throw settingsError;
+        const combinations = Array.from(new Map((settings || [])
+          .filter((x: any) => (className === "*" || String(x.class_name).trim() === className) && (subjectName === "*" || String(x.subject_name).trim() === subjectName))
+          .map((x: any) => [String(x.class_name).trim() + "|" + String(x.subject_name).trim(), { class_name: String(x.class_name).trim(), subject_name: String(x.subject_name).trim() }])).values());
+        if (!combinations.length) return respond({ ok: false, success: false, message: "Tidak ditemukan kombinasi kelas dan mata pelajaran pada pengaturan soal.", databaseChanged: false }, 404);
+
+        let changed = 0, revoked = 0;
+        for (const item of combinations as Array<{class_name:string;subject_name:string}>) {
+          if (mode === "pause-login") {
+            const { error } = await supabase.from("smpn4_exam_runtime_stop_controls").upsert({
+              class_name: item.class_name, subject_name: item.subject_name, exam_date: examDate,
+              reason: "LOGIN_BARU_DIBLOKIR: " + reason, teacher_session_hash: sessionHash, stopped_at: now.toISOString(),
+            }, { onConflict: "class_name,subject_name,exam_date" });
+            if (error) throw error;
+            const { error: auditError } = await supabase.from("smpn4_exam_runtime_stop_audit").insert({
+              class_name: item.class_name, subject_name: item.subject_name, exam_date: examDate,
+              stopped_session_ids: [], stopped_count: 0, reason: "LOGIN_BARU_DIBLOKIR: " + reason, teacher_session_hash: sessionHash,
+            });
+            if (auditError) throw auditError;
+            changed++;
+          } else if (mode === "resume-login") {
+            const { data, error } = await supabase.from("smpn4_exam_runtime_stop_controls").delete()
+              .eq("class_name", item.class_name).eq("subject_name", item.subject_name).eq("exam_date", examDate)
+              .select("class_name");
+            if (error) throw error;
+            const removed = (data || []).length;
+            if (removed) {
+              const { error: auditError } = await supabase.from("smpn4_exam_runtime_stop_audit").insert({
+                class_name: item.class_name, subject_name: item.subject_name, exam_date: examDate,
+                stopped_session_ids: [], stopped_count: 0, reason: "LOGIN_DIBUKA_KEMBALI: " + reason, teacher_session_hash: sessionHash,
+              });
+              if (auditError) throw auditError;
+              changed += removed;
+            }
+          } else {
+            const { data, error } = await supabase.rpc("smpn4_stop_class_exam_sessions", {
+              p_class_name: item.class_name, p_subject_name: item.subject_name, p_exam_date: examDate,
+              p_teacher_session_hash: sessionHash, p_reason: "DARURAT: " + reason,
+            });
+            if (error) throw error;
+            revoked += Number((data as any)?.stopped_count || 0);
+            changed++;
+          }
+        }
+        return respond({ ok: true, success: true, mode, affected_combinations: changed, revoked_sessions: revoked, exam_date: examDate,
+          message: mode === "pause-login" ? "Login baru diblokir. Sesi siswa yang sedang berjalan tidak dicabut dan autosave tetap dapat berlangsung."
+            : mode === "resume-login" ? "Kontrol blokir login dibuka kembali. Login tetap mengikuti jadwal ujian."
+            : "Penghentian darurat selesai. Sesi aktif pada cakupan yang dipilih telah dicabut; data jawaban tidak dihapus.",
+          databaseChanged: changed > 0 });
       }
 
       if (action === "get-active-exam-sessions") {
