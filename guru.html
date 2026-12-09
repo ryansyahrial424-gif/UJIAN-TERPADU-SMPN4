@@ -772,8 +772,8 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
         <p style="margin:0 0 14px;color:#475569;font-size:.84rem;">Blokir login baru tanpa mengganggu siswa yang sedang mengerjakan, atau buka kembali login sesuai jadwal. PIN administrator terpisah wajib diisi.</p>
         <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
           <div class="form-group" style="flex:1;min-width:180px;margin:0;">
-            <label for="runtimeAdminPin">PIN Administrator Runtime</label>
-            <input id="runtimeAdminPin" type="password" class="form-control" autocomplete="current-password" placeholder="Masukkan PIN khusus administrator">
+            <label for="runtimeAdminPin">Kunci Administrator Runtime</label>
+            <input id="runtimeAdminPin" type="password" class="form-control" autocomplete="current-password" placeholder="Masukkan kunci khusus administrator">
           </div>
           <div class="form-group" style="flex:1;min-width:130px;margin:0;">
             <label for="runtimeAdminClass">Cakupan kelas</label>
@@ -792,23 +792,6 @@ body{background:linear-gradient(135deg,#07152a 0 17%,#eef4fa 17% 100%)!important
         </div>
         <div id="runtimeAdminStatus" class="status-text" style="margin-top:12px;">Status kontrol runtime belum dimuat. Masukkan PIN administrator lalu tekan Perbarui Status.</div>
         <div id="runtimeAdminControlList" style="margin-top:8px;font-size:.82rem;color:#334155;"></div>
-      </div>
-
-      <div class="card" id="runtime-stop-card" style="margin:14px 0;padding:18px;border:1px solid #fecaca;background:linear-gradient(135deg,#fff 0%,#fff7f7 100%);">
-        <h2 style="margin:0 0 6px;color:#991b1b;"><i class="fa-solid fa-circle-stop"></i> Penghentian Darurat: Cabut Sesi Aktif</h2>
-        <p style="margin:0 0 14px;color:#64748b;font-size:.82rem;">Pilih kelas dan sesi mata pelajaran yang sedang berlangsung. Hanya sesi aktif pada pilihan tersebut yang dihentikan; jawaban autosave dan hasil yang sudah masuk tetap disimpan.</p>
-        <div class="flex-row" style="gap:10px;align-items:end;flex-wrap:wrap;">
-          <div class="form-group" style="flex:1;min-width:130px;margin:0;">
-            <label for="runtimeStopClass">Kelas</label>
-            <select id="runtimeStopClass" class="form-control" onchange="renderRuntimeStopControls()"><option value="">Memuat kelas aktif...</option></select>
-          </div>
-          <div class="form-group" style="flex:1;min-width:180px;margin:0;">
-            <label for="runtimeStopSubject">Sesi / Mata Pelajaran</label>
-            <select id="runtimeStopSubject" class="form-control" onchange="renderRuntimeStopControls()"><option value="">Pilih kelas dahulu</option></select>
-          </div>
-          <button type="button" class="btn btn-logout" id="runtimeStopButton" onclick="stopSelectedRuntime()" disabled><i class="fa-solid fa-stop"></i> Cabut Sesi Aktif Terpilih</button>
-        </div>
-        <div id="runtimeStopSummary" class="status-text" style="margin-top:10px;">Memuat daftar sesi ujian yang sedang berlangsung...</div>
       </div>
 
       <section class="dashboard-overview" aria-label="Ringkasan Dashboard">
