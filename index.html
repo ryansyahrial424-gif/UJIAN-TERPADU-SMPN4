@@ -825,7 +825,10 @@ body::after {
         if (!response.ok || !data || (data.ok !== true && data.success !== true)) {
           const baseMessage = data?.message || ('Server ujian Supabase gagal (' + response.status + ').');
           const diagnostic = data?.errorCode ? ' [Kode diagnostik: ' + String(data.errorCode) + ']' : '';
-          throw new Error(String(baseMessage) + diagnostic);
+          const apiError = new Error(String(baseMessage) + diagnostic);
+          apiError.status = response.status;
+          apiError.errorCode = data?.errorCode || '';
+          throw apiError;
         }
         return data;
       } finally { clearTimeout(timeout); }
@@ -2080,7 +2083,9 @@ body::after {
         currentIdx=mappedIndex>=0?mappedIndex:0;
         saveExamDraftLocal();showQuestion();
         setServerAutosaveStatus('Aturan ujian diperbarui. Jawaban tersimpan tetap dipertahankan.','#15803d');
-      } catch(err) { console.warn('Sinkronisasi aturan ujian live belum berhasil:',err); }
+      } catch(err) {
+        if (!handleRuntimeSessionRevoked(err)) console.warn('Sinkronisasi aturan ujian live belum berhasil:',err);
+      }
       finally { liveConfigSyncInFlight=false; }
     }
     function stopLiveConfigSync() {
@@ -2212,6 +2217,31 @@ body::after {
       if (el) { el.textContent = message; if (color) el.style.color = color; }
     }
 
+    let runtimeRevocationHandled = false;
+    function handleRuntimeSessionRevoked(error) {
+      if (Number(error?.status) !== 403 || runtimeRevocationHandled) return false;
+      const message = String(error?.message || '');
+      if (!/sesi ujian tidak aktif|tidak aktif atau sudah berakhir|akses progres ditolak|ujian telah dihentikan|siswa diblokir/i.test(message)) return false;
+      runtimeRevocationHandled = true;
+      // Pertahankan cadangan lokal; jangan hapus draft atau mencoba mengirim submission
+      // dari sesi yang sudah dicabut oleh administrator.
+      try { saveExamDraftLocal(); } catch (e) {}
+      examFinished = true;
+      examSecurityArmed = false;
+      if (serverAutosaveTimer) { clearTimeout(serverAutosaveTimer); serverAutosaveTimer = null; }
+      stopQuizTimer();
+      stopLiveConfigSync();
+      stopScheduleClock();
+      stopAutoTranslateProtection();
+      const overlay = document.createElement('div');
+      overlay.id = 'runtimeRevokedOverlay';
+      overlay.style.cssText = 'position:fixed;inset:0;z-index:2147483000;background:rgba(15,23,42,.96);display:flex;align-items:center;justify-content:center;padding:24px;font-family:Arial,sans-serif;color:#fff;text-align:center;';
+      overlay.innerHTML = '<div style="width:min(100%,480px);background:#fff;color:#0f172a;border-radius:18px;padding:26px;box-shadow:0 20px 60px rgba(0,0,0,.35)"><div style="font-size:42px;margin-bottom:10px">⛔</div><h2 style="margin:0 0 12px;font-size:22px">UJIAN DIHENTIKAN PENGAWAS</h2><p style="line-height:1.6;margin:0 0 12px">Sesi ujian ini sudah dicabut oleh administrator. Anda tidak dapat melanjutkan atau mengirim jawaban dari sesi ini.</p><p style="font-size:13px;line-height:1.5;color:#475569;margin:0 0 20px">Cadangan jawaban lokal pada perangkat tidak dihapus. Hubungi pengawas untuk pemeriksaan lebih lanjut.</p><button id="runtimeRevokedReload" style="border:0;border-radius:10px;background:#1e3a8a;color:#fff;padding:12px 20px;font-weight:700;font-size:15px">Kembali ke halaman awal</button></div>';
+      document.body.appendChild(overlay);
+      document.getElementById('runtimeRevokedReload')?.addEventListener('click', () => window.location.reload());
+      return true;
+    }
+
     function scheduleServerAutosave() {
       saveExamDraftLocal();
       serverAutosaveRevision = Math.max(0, serverAutosaveRevision) + 1;
@@ -2252,6 +2282,7 @@ body::after {
         setServerAutosaveStatus('Autosave server belum dikonfirmasi; cadangan lokal tetap aktif.', '#b45309');
         return false;
       }).catch(err => {
+        if (handleRuntimeSessionRevoked(err)) return false;
         serverAutosaveDirty = true;
         setServerAutosaveStatus('Server belum tersambung; cadangan lokal tetap aktif.', '#b45309');
         console.warn('Autosave server gagal sementara:', err);
@@ -2284,6 +2315,7 @@ body::after {
           setServerAutosaveStatus('Autosave server aktif; jawaban akan disimpan otomatis.', '#64748b');
         }
       } catch (err) {
+        if (handleRuntimeSessionRevoked(err)) return;
         setServerAutosaveStatus('Server belum tersambung; jawaban tetap dicadangkan di perangkat.', '#b45309');
         console.warn('Pemulihan autosave server gagal:', err);
       }
