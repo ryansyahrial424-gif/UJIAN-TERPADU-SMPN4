@@ -1135,7 +1135,7 @@ body::after {
 
       studentRosterLoadingClass = selectedClass;
       try {
-        const rosterUrl = new URL('https://smpn4praya.web.id/api/public/exam-roster');
+        const rosterUrl = new URL('https://smpnegeri4praya.sch.id/api/public/exam-roster');
         rosterUrl.searchParams.set('class', selectedClass);
         const response = await fetch(rosterUrl.toString(), {
           method: 'GET',
