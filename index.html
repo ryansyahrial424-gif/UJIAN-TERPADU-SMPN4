@@ -1139,13 +1139,24 @@ body::after {
         rosterUrl.searchParams.set('class', selectedClass);
         const response = await fetch(rosterUrl.toString(), {
           method: 'GET',
+          mode: 'cors',
           cache: 'no-store',
           headers: { accept: 'application/json' }
         });
-        const data = await response.json().catch(() => null);
         if (requestId !== studentRosterRequestId || String(classSelect.value || '').trim() !== selectedClass) return;
-        if (!response.ok || !data || data.success !== true || !Array.isArray(data.students)) {
-          throw new Error(data?.message || 'Daftar siswa dari website sekolah belum dapat dimuat.');
+
+        let data = null;
+        try {
+          data = await response.json();
+        } catch {
+          throw new Error('Server daftar siswa memberikan respons yang bukan JSON (HTTP ' + response.status + ').');
+        }
+        if (requestId !== studentRosterRequestId || String(classSelect.value || '').trim() !== selectedClass) return;
+        if (!response.ok) {
+          throw new Error((data?.message || 'Server menolak permintaan daftar siswa.') + ' (HTTP ' + response.status + ').');
+        }
+        if (!data || data.success !== true || !Array.isArray(data.students)) {
+          throw new Error(data?.message || 'Format respons daftar siswa tidak sesuai.');
         }
 
         const list = data.students.map(row => ({
@@ -1158,7 +1169,7 @@ body::after {
           row.class === selectedClass
         );
         if (list.length !== data.students.length) {
-          throw new Error('Sebagian data siswa tidak memiliki ID ujian atau kelas yang valid.');
+          throw new Error('Data siswa diterima, tetapi sebagian ID, nama, atau kelas tidak valid.');
         }
 
         STUDENT_ROSTER[selectedClass] = list;
@@ -1176,9 +1187,20 @@ body::after {
       } catch (error) {
         if (requestId !== studentRosterRequestId) return;
         delete STUDENT_ROSTER[selectedClass];
-        nameSelect.innerHTML = '<option value="">Daftar siswa gagal dimuat. Pilih kelas kembali.</option>';
+        const message = error instanceof TypeError
+          ? 'Aplikasi tidak dapat membaca layanan daftar siswa. Periksa koneksi, DNS, atau izin akses antar-domain.'
+          : (error?.message || 'Kesalahan tidak dikenal saat memuat daftar siswa.');
+        nameSelect.innerHTML = '';
+        const option = document.createElement('option');
+        option.value = '';
+        option.textContent = message;
+        nameSelect.appendChild(option);
         nameSelect.disabled = true;
-        console.error('Gagal memuat roster resmi website SMPN4:', error);
+        console.error('Gagal memuat roster resmi website SMPN4:', {
+          class: selectedClass,
+          message,
+          error
+        });
       } finally {
         if (requestId === studentRosterRequestId) studentRosterLoadingClass = '';
       }
