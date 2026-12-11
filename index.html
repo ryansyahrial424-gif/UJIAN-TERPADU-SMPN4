@@ -1069,21 +1069,14 @@ body::after {
       const hasActiveServerSession = Boolean(studentData && studentData.examSession && sessionExpiry > Date.now());
       const savedSessionSubject = String(studentData && studentData.sessionSubject || '').trim();
       const loginAllowedSubjects = Array.isArray(studentData && studentData.allowedSubjects) ? studentData.allowedSubjects : [];
-      const savedLoginSchedule = studentData && studentData.sessionSchedule || null;
-      const loginProofSlotIsCurrent = Boolean(active && savedLoginSchedule &&
-        String(active.date) === String(savedLoginSchedule.date) &&
-        String(active.start) === String(savedLoginSchedule.start) &&
-        String(active.end) === String(savedLoginSchedule.end));
       document.querySelectorAll('.mapel-btn').forEach(btn => {
         const onclickValue = btn.getAttribute('onclick') || '';
         const match = onclickValue.match(/loadSubject\('([^']+)'/);
         const subject = match ? match[1] : '';
-        const allowedBySession = hasActiveServerSession && (savedSessionSubject
-          ? savedSessionSubject === subject
-          : (loginProofSlotIsCurrent && loginAllowedSubjects.some(s => String(s).trim() === subject)));
+        const allowedBySession = hasActiveServerSession && Boolean(savedSessionSubject) && normalizeScheduleSubjectCode(savedSessionSubject) === normalizeScheduleSubjectCode(subject);
         const activeSubjectsForUI = Array.isArray(active?.subjects) ? active.subjects : (active?.subject ? [active.subject] : []);
         const classEligible = subject !== 'informa' || ['7.1','7.2','7.3','8.1','8.2','9.1','9.2'].includes(normalizeStudentClass(studentData?.class));
-        const allowed = Boolean(classEligible && (allowedBySession || (active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject)) && loginProofSlotIsCurrent && loginAllowedSubjects.some(s => normalizeScheduleSubjectCode(s) === normalizeScheduleSubjectCode(subject)))));
+        const allowed = Boolean(classEligible && (allowedBySession || (hasActiveServerSession && !savedSessionSubject && active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject)) && loginAllowedSubjects.some(s => normalizeScheduleSubjectCode(s) === normalizeScheduleSubjectCode(subject)))));
         btn.style.display = classEligible ? '' : 'none';
         btn.setAttribute('aria-hidden', classEligible ? 'false' : 'true');
         btn.classList.toggle('schedule-disabled', !allowed);
