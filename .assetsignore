@@ -1,0 +1,5 @@
+/supabase/
+/.git/
+/.github/
+/README-CLOUDFLARE.md
+/wrangler.jsonc
