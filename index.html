@@ -1095,14 +1095,17 @@ body::after {
           ? savedSessionSubject === subject
           : (loginProofSlotIsCurrent && loginAllowedSubjects.some(s => String(s).trim() === subject)));
         const activeSubjectsForUI = Array.isArray(active?.subjects) ? active.subjects : (active?.subject ? [active.subject] : []);
-        const allowed = Boolean(allowedBySession || (active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject))));
+        const classEligible = subject !== 'informa' || ['7.1','7.2','7.3','8.1','8.2','9.1','9.2'].includes(normalizeStudentClass(studentData?.class));
+        const allowed = Boolean(classEligible && (allowedBySession || (active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject)))));
+        btn.style.display = classEligible ? '' : 'none';
+        btn.setAttribute('aria-hidden', classEligible ? 'false' : 'true');
         btn.classList.toggle('schedule-disabled', !allowed);
         btn.setAttribute('aria-disabled', allowed ? 'false' : 'true');
         btn.tabIndex = allowed ? 0 : -1;
         btn.style.opacity = allowed ? '1' : '0.45';
         btn.style.cursor = allowed ? 'pointer' : 'not-allowed';
         btn.title = allowed
-          ? `${active.label} — ${active.start}-${active.end} WITA`
+          ? (allowedBySession ? 'Sesi ujian masih aktif.' : `${active.label} — ${active.start}-${active.end} WITA`)
           : (active ? `Tidak tersedia pada jadwal ini. Jadwal saat ini: ${active.label}.` : 'Tidak tersedia di luar jadwal ujian.');
       });
     }
@@ -1488,8 +1491,7 @@ body::after {
         showScreen('examScreen');
         hideQuizTimer();
         startScheduleClock();
-        updateMulokAccessUI();
-        updateInformatikaAccessUI();
+
         // Tidak ada mapel default. Siswa wajib memilih mapel terlebih dahulu.
         // Proteksi ujian sengaja belum diaktifkan di tahap ini agar transisi
         // login -> menu mapel tetap bebas dari pelanggaran palsu.
@@ -1890,42 +1892,6 @@ body::after {
         .trim()
         .replace(/^kelas\s*/i, '')
         .replace(/\s+/g, '');
-    }
-
-    // Informatika tersedia untuk kelas 7, 8, dan 9.
-    // Kelas 7 menggunakan bank soal Informatika Kelas 7.
-    // Kelas 8 menggunakan bank soal Informatika Kelas 8 yang sudah tersedia.
-    // Kelas 9 mempertahankan bank soal Informatika Kelas 9 yang sudah ada.
-    function updateInformatikaAccessUI() {
-      const cls = normalizeStudentClass(studentData?.class);
-      const allowed = ['7.1','7.2','7.3','8.1','8.2','9.1','9.2'].includes(cls);
-      document.querySelectorAll('.mapel-btn').forEach(btn => {
-        const onclickValue = btn.getAttribute('onclick') || '';
-        if (!onclickValue.includes("loadSubject('informa'")) return;
-        btn.style.display = allowed ? '' : 'none';
-        btn.setAttribute('aria-hidden', allowed ? 'false' : 'true');
-        btn.setAttribute('aria-disabled', allowed ? 'false' : 'true');
-        btn.title = allowed ? 'Informatika tersedia sesuai jenjang kelas.' : 'Informatika belum tersedia untuk kelas ini.';
-      });
-    }
-
-    // Mulok tersedia untuk semua kelas.
-    // Pemetaan bank soal:
-    // 7.1, 7.2, 7.3 -> Mulok Kelas 7
-    // 8.1, 8.2 -> Mulok Kelas 8
-    // 9.1, 9.2 -> Mulok Kelas 9
-    function updateMulokAccessUI() {
-      document.querySelectorAll('.mapel-btn').forEach(btn => {
-        const onclickValue = btn.getAttribute('onclick') || '';
-        if (!onclickValue.includes("loadSubject('mulok'")) return;
-        btn.classList.remove('schedule-disabled');
-        btn.setAttribute('aria-disabled', 'false');
-        btn.setAttribute('tabindex', '0');
-        btn.style.display = '';
-        btn.style.opacity = '1';
-        btn.style.cursor = 'pointer';
-        btn.title = 'Mulok tersedia untuk semua kelas sesuai bank soal kelas.';
-      });
     }
 
     function showSubjectSelectionPrompt() {
@@ -2778,7 +2744,6 @@ body::after {
 
     // Inisialisasi form login.
     populateStudentNames();
-    updateMulokAccessUI();
     startScheduleClock();
 
 </script>
