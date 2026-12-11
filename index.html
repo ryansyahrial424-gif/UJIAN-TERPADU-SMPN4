@@ -745,17 +745,17 @@ body::after {
       </div>
       <div id="scheduleStatus" class="schedule-status notranslate" translate="no" aria-live="polite"></div>
       <div class="mapel-grid">
-        <div class="mapel-btn" onclick="loadSubject('mtk', this)"><i class="fa-solid fa-calculator"></i> MTK</div>
-        <div class="mapel-btn" onclick="loadSubject('ipa', this)"><i class="fa-solid fa-flask"></i> IPA</div>
-        <div class="mapel-btn" onclick="loadSubject('ips', this)"><i class="fa-solid fa-earth-americas"></i> IPS</div>
-        <div class="mapel-btn" onclick="loadSubject('indo', this)"><i class="fa-solid fa-book"></i> B. Indo</div>
-        <div class="mapel-btn" onclick="loadSubject('inggris', this)"><i class="fa-solid fa-language"></i> B. Ing</div>
-        <div class="mapel-btn" onclick="loadSubject('ppkn', this)"><i class="fa-solid fa-shield-halved"></i> PPKn</div>
-        <div class="mapel-btn" onclick="loadSubject('pai', this)"><i class="fa-solid fa-kaaba"></i> PAI</div>
-        <div class="mapel-btn" onclick="loadSubject('pjok', this)"><i class="fa-solid fa-volleyball"></i> PJOK</div>
-        <div class="mapel-btn" onclick="loadSubject('informa', this)"><i class="fa-solid fa-laptop-code"></i> Informa</div>
-        <div class="mapel-btn" onclick="loadSubject('prakarya', this)"><i class="fa-solid fa-scissors"></i> Prakarya</div>
-        <div class="mapel-btn" onclick="loadSubject('mulok', this)"><i class="fa-solid fa-palette"></i> Mulok</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('mtk', this)"><i class="fa-solid fa-calculator"></i> MTK</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('ipa', this)"><i class="fa-solid fa-flask"></i> IPA</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('ips', this)"><i class="fa-solid fa-earth-americas"></i> IPS</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('indo', this)"><i class="fa-solid fa-book"></i> B. Indo</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('inggris', this)"><i class="fa-solid fa-language"></i> B. Ing</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('ppkn', this)"><i class="fa-solid fa-shield-halved"></i> PPKn</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('pai', this)"><i class="fa-solid fa-kaaba"></i> PAI</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('pjok', this)"><i class="fa-solid fa-volleyball"></i> PJOK</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('informa', this)"><i class="fa-solid fa-laptop-code"></i> Informa</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('prakarya', this)"><i class="fa-solid fa-scissors"></i> Prakarya</div>
+        <div class="mapel-btn schedule-disabled" aria-disabled="true" tabindex="-1" onclick="loadSubject('mulok', this)"><i class="fa-solid fa-palette"></i> Mulok</div>
       </div>
       <div class="quiz-header">
         <span id="studentBadge" style="font-weight:800; color:var(--primary);"></span>
@@ -896,20 +896,7 @@ body::after {
 
     let loginGraceMinutes = 20;
       let scheduleLoadedFromServer = false;
-      let EXAM_SCHEDULE = [
-      { date: '2026-10-05', start: '20:20', end: '20:50', subject: 'pai', label: 'PAI & BP' },
-      { date: '2026-10-05', start: '20:50', end: '21:20', subject: 'ppkn', label: 'Pendidikan Pancasila' },
-      { date: '2026-10-06', start: '07:30', end: '09:00', subject: 'indo', label: 'Bahasa Indonesia' },
-      { date: '2026-10-06', start: '09:30', end: '11:00', subject: 'mtk', label: 'Matematika' },
-      { date: '2026-10-07', start: '07:30', end: '09:00', subject: 'ipa', label: 'Ilmu Pengetahuan Alam' },
-      { date: '2026-10-07', start: '09:30', end: '11:00', subject: 'inggris', label: 'Bahasa Inggris' },
-      { date: '2026-10-08', start: '07:30', end: '09:00', subject: 'ips', label: 'Ilmu Pengetahuan Sosial' },
-      { date: '2026-10-08', start: '09:30', end: '11:00', subject: 'informa', label: 'Informatika' },
-      { date: '2026-10-09', start: '07:30', end: '09:00', subject: 'prakarya', label: 'Prakarya' },
-      { date: '2026-10-09', start: '09:30', end: '11:00', subject: 'pjok', label: 'PJOK' },
-      { date: '2026-10-10', start: '07:30', end: '09:00', subject: 'mulok', label: 'Muatan Lokal' },
-      { date: '2026-10-10', start: '09:30', end: '11:00', subject: null, label: 'Susulan / Cadangan' }
-    ];
+      let EXAM_SCHEDULE = [];
 
     const SUBJECT_LABELS = {pai:'PAI & BP',ppkn:'Pendidikan Pancasila',indo:'Bahasa Indonesia',mtk:'Matematika',ipa:'Ilmu Pengetahuan Alam',inggris:'Bahasa Inggris',ips:'Ilmu Pengetahuan Sosial',informa:'Informatika',prakarya:'Prakarya',pjok:'PJOK',mulok:'Muatan Lokal',susulan:'Susulan / Cadangan'};
 
@@ -1096,7 +1083,7 @@ body::after {
           : (loginProofSlotIsCurrent && loginAllowedSubjects.some(s => String(s).trim() === subject)));
         const activeSubjectsForUI = Array.isArray(active?.subjects) ? active.subjects : (active?.subject ? [active.subject] : []);
         const classEligible = subject !== 'informa' || ['7.1','7.2','7.3','8.1','8.2','9.1','9.2'].includes(normalizeStudentClass(studentData?.class));
-        const allowed = Boolean(classEligible && (allowedBySession || (active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject)))));
+        const allowed = Boolean(classEligible && (allowedBySession || (active && activeSubjectsForUI.includes(normalizeScheduleSubjectCode(subject)) && loginProofSlotIsCurrent && loginAllowedSubjects.some(s => normalizeScheduleSubjectCode(s) === normalizeScheduleSubjectCode(subject)))));
         btn.style.display = classEligible ? '' : 'none';
         btn.setAttribute('aria-hidden', classEligible ? 'false' : 'true');
         btn.classList.toggle('schedule-disabled', !allowed);
@@ -1488,7 +1475,6 @@ body::after {
         stopAutoTranslateProtection();
         document.getElementById('studentBadge').innerText = `${selectedStudent.name} (${selectedStudent.class})`;
 
-        showScreen('examScreen');
         hideQuizTimer();
         startScheduleClock();
 
@@ -1500,6 +1486,7 @@ body::after {
         stopAutoTranslateProtection();
         document.querySelectorAll('.mapel-btn').forEach(b => b.classList.remove('active'));
         showSubjectSelectionPrompt();
+        showScreen('examScreen');
         // Recovery berjalan di latar agar tidak mengganggu login/mapel siswa.
         recoverPendingSubmissionsForStudent(studentData.id);
       } catch (err) {
